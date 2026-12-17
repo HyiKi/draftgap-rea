@@ -23,6 +23,9 @@ const ROLE_SVG = {
 const STAR_SVG = '<path fill-rule="evenodd" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" clip-rule="evenodd"></path>';
 const INFO_SVG = '<path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clip-rule="evenodd"></path>';
 const DOTS_SVG = '<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z"></path>';
+const NO_SYMBOL_SVG = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM6.53 5.47a.75.75 0 00-1.06 1.06L8.94 10l-3.47 3.47a.75.75 0 101.06 1.06L10 11.06l3.47 3.47a.75.75 0 101.06-1.06L11.06 10l3.47-3.47a.75.75 0 00-1.06-1.06L10 8.94 6.53 5.47z" clip-rule="evenodd"></path>';
+const HOVER_ON_SVG = '<path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.644C3.423 7.51 7.36 4.5 12 4.5c4.64 0 8.577 3.01 9.964 7.178.07.21.07.434 0 .644C20.577 16.49 16.64 19.5 12 19.5c-4.64 0-8.577-3.01-9.964-7.178z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>';
+const HOVER_OFF_SVG = '<path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 002.036 12.322a1.012 1.012 0 000 .644C3.423 17.49 7.36 20.5 12 20.5c1.69 0 3.285-.423 4.677-1.168M6.228 6.228A10.45 10.45 0 0112 4.5c4.64 0 8.577 3.01 9.964 7.178.07.21.07.434 0 .644a10.523 10.523 0 01-3.043 4.548M6.228 6.228L3 3m3.228 3.228l3.545 3.545m7.148 7.148L21 21m-4.079-4.079l-3.545-3.545m0 0a3 3 0 10-4.243-4.243"></path>';
 const LOCK_PATH = '<path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd"></path>';
 const WARN_PATH = '<path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"></path>';
 const LEFT_ARROW = '<path fill-rule="evenodd" d="M17 10a.75.75 0 01-.75.75H5.612l4.158 3.96a.75.75 0 11-1.04 1.08l-5.5-5.25a.75.75 0 010-1.08l5.5-5.25a.75.75 0 111.04 1.08L5.612 9.25H16.25A.75.75 0 0117 10z" clip-rule="evenodd"></path>';
@@ -62,18 +65,37 @@ const state = {
   activePick: 0,
   activePickBySide: { allies: 0, opponents: 0 },
   sideToggle: 'allies',
+  selection: { type: 'pick', team: 'allies', index: 0 },
   tab: 'draft',
   roleFilter: null,
   search: '',
   favorites: new Set(),
   favoritesOnly: false,
+  ownedChampions: null,
+  unownedOverrides: new Set(),
+  bans: { allies: [null, null, null, null, null], opponents: [null, null, null, null, null] },
   config: {
     riskLevel: localStorage.getItem('draftgap.risk') || 'medium',
     ignoreChampionWinrates: localStorage.getItem('draftgap.ignoreBase') === '1',
     minGames: Number(localStorage.getItem('draftgap.minGames')) || 1000,
+    showFavouritesAtTop: localStorage.getItem('draftgap.favouritesTop') === '1',
+    showAdvancedWinrates: localStorage.getItem('draftgap.advancedWinrates') === '1',
+    defaultStatsSite: (() => {
+      const stored = localStorage.getItem('draftgap.statsSite');
+      return stored === 'ugg' ? 'u.gg' : stored === 'opgg' ? 'op.gg' : (['lolalytics', 'u.gg', 'op.gg'].includes(stored) ? stored : 'lolalytics');
+    })(),
+    banPlacement: ['bottom', 'in-place', 'hidden'].includes(localStorage.getItem('draftgap.banPlacement'))
+      ? localStorage.getItem('draftgap.banPlacement')
+      : 'bottom',
+    unownedPlacement: ['bottom', 'in-place', 'hidden'].includes(localStorage.getItem('draftgap.unownedPlacement'))
+      ? localStorage.getItem('draftgap.unownedPlacement')
+      : 'bottom',
+    analyzeHovers: localStorage.getItem('draftgap.analyzeHovers') !== '0',
+    disableLeagueClientIntegration: localStorage.getItem('draftgap.disableLeagueClientIntegration') === '1',
   },
   prediction: null,
   suggestions: { allies: [], opponents: [] },
+  banSuggestions: { allies: [], opponents: [] },
   scoreShown: { allies: 0.5, opponents: 0.5 },
   scoreAnimation: { allies: null, opponents: null },
   matchupMode: 'sameRole',
@@ -83,6 +105,7 @@ const state = {
   datasetDate: null,
   thirtyDayDate: null,
   health: null,
+  leagueClient: { connected: false, state: 'not_connected', message: '', syncing: false },
   market: {
     loaded: false,
     loading: false,
@@ -247,6 +270,98 @@ async function loadBootstrap() {
   renderAll();
 }
 
+function championKeyFromId(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const text = String(value);
+  if (state.byKey.has(text)) return text;
+  for (const champion of state.byKey.values()) {
+    if (String(champion.id) === text) return champion.key;
+  }
+  return null;
+}
+
+function lcuRole(value) {
+  if (value === null || value === undefined || value === '') return null;
+  return roleFromValue(String(value).toLowerCase());
+}
+
+function lcuTeamEntries(rawTeam) {
+  if (!Array.isArray(rawTeam)) return [];
+  return rawTeam.slice(0, 5).map((entry) => {
+    const locked = Number(entry?.championId || 0);
+    const intent = Number(entry?.championPickIntent || 0);
+    const id = locked > 0 ? locked : intent > 0 ? intent : null;
+    const key = championKeyFromId(id);
+    if (!key) return null;
+    const champion = state.byKey.get(key);
+    return {
+      key,
+      id: champion?.id,
+      name: champion?.name,
+      nameZh: champion?.nameZh,
+      role: lcuRole(entry?.assignedPosition),
+      hover: locked <= 0 && intent > 0,
+    };
+  }).filter(Boolean);
+}
+
+function lcuBans(snapshot, side) {
+  const session = snapshot?.session;
+  const source = side === 'allies' ? session?.bans?.myTeamBans : session?.bans?.theirTeamBans;
+  if (!Array.isArray(source)) return [];
+  return source.map((value) => {
+    const key = championKeyFromId(value);
+    const champion = key ? state.byKey.get(key) : null;
+    return key ? { key, id: champion?.id, name: champion?.name, nameZh: champion?.nameZh } : null;
+  }).filter(Boolean).slice(0, 5);
+}
+
+function applyLeagueClientSnapshot(snapshot) {
+  state.leagueClient = snapshot || { connected: false, state: 'not_connected', message: '' };
+  const owned = (snapshot?.ownedChampionIds || []).map(championKeyFromId).filter(Boolean);
+  state.ownedChampions = owned.length ? new Set(owned) : null;
+  const session = snapshot?.session;
+  if (!session) {
+    renderHeader();
+    return false;
+  }
+  state.allies = [null, null, null, null, null];
+  state.opponents = [null, null, null, null, null];
+  lcuTeamEntries(session.myTeam).forEach((pick, index) => { state.allies[index] = pick; });
+  lcuTeamEntries(session.theirTeam).forEach((pick, index) => { state.opponents[index] = pick; });
+  state.bans = { allies: [null, null, null, null, null], opponents: [null, null, null, null, null] };
+  lcuBans(snapshot, 'allies').forEach((ban, index) => { state.bans.allies[index] = ban; });
+  lcuBans(snapshot, 'opponents').forEach((ban, index) => { state.bans.opponents[index] = ban; });
+  const allyNext = nextEmptyIndex(state.allies);
+  const opponentNext = nextEmptyIndex(state.opponents);
+  setSelection('pick', allyNext !== null ? 'allies' : 'opponents', allyNext ?? opponentNext ?? 0);
+  predictNow();
+  renderAll();
+  return true;
+}
+
+async function syncLeagueClient() {
+  if (state.config.disableLeagueClientIntegration) {
+    toast('League Client integration is disabled in Settings.');
+    return;
+  }
+  state.leagueClient.syncing = true;
+  renderHeader();
+  try {
+    const snapshot = await api('/api/league-client');
+    const loaded = applyLeagueClientSnapshot(snapshot);
+    if (!snapshot.connected) toast(snapshot.message || 'League Client is not connected.');
+    else if (loaded) toast('Draft synced from League Client.');
+    else toast('League Client is connected, but Champion Select is not active.');
+  } catch (error) {
+    state.leagueClient = { connected: false, state: 'not_connected', message: error.message, syncing: false };
+    toast(`${error.code || 'league_client'}: ${error.message}`);
+  } finally {
+    state.leagueClient.syncing = false;
+    renderHeader();
+  }
+}
+
 function findChampionByName(value) {
   if (value === null || value === undefined) return null;
   if (state.byKey.has(String(value))) return state.byKey.get(String(value));
@@ -259,6 +374,96 @@ function pickedKeys() {
     if (pick) keys.add(pick.key);
   }
   return keys;
+}
+
+function bannedKeys() {
+  return new Set(Object.values(state.bans).flat().filter(Boolean).map((ban) => ban.key));
+}
+
+function isChampionOwned(key) {
+  if (state.unownedOverrides.has(String(key))) return false;
+  if (state.ownedChampions === null) return true;
+  return state.ownedChampions.has(String(key));
+}
+
+function setChampionOwned(key, owned) {
+  const normalized = String(key);
+  if (state.ownedChampions === null) {
+    if (owned) state.unownedOverrides.delete(normalized);
+    else state.unownedOverrides.add(normalized);
+    localStorage.setItem('draftgap.unownedOverrides', JSON.stringify([...state.unownedOverrides]));
+    return;
+  }
+  if (owned) {
+    state.ownedChampions.add(normalized);
+    state.unownedOverrides.delete(normalized);
+  } else {
+    state.ownedChampions.delete(normalized);
+  }
+  localStorage.setItem('draftgap.unownedOverrides', JSON.stringify([...state.unownedOverrides]));
+}
+
+function selectionTeam() {
+  return state.selection.team || state.sideToggle || 'allies';
+}
+
+function selectedPick() {
+  if (state.selection.type !== 'pick' || !state.selection.team) return null;
+  return state[state.selection.team][state.selection.index] || null;
+}
+
+function isSelectedPick(side, index) {
+  return state.selection.type === 'pick' && state.selection.team === side && state.selection.index === index;
+}
+
+function setSelection(type, team, index) {
+  const side = team === 'opponent' ? 'opponents' : team === 'opponents' ? 'opponents' : 'allies';
+  state.selection = { type, team: side, index: Number.isInteger(index) ? index : 0 };
+  state.sideToggle = side;
+  state.activeSide = side;
+  if (type === 'pick') {
+    state.activePick = state.selection.index;
+    state.activePickBySide[side] = state.selection.index;
+  }
+}
+
+function nextEmptyIndex(values) {
+  const index = values.findIndex((value) => !value);
+  return index < 0 ? null : index;
+}
+
+function selectNextAfterBan(side) {
+  const same = nextEmptyIndex(state.bans[side]);
+  if (same !== null) return setSelection('ban', side, same);
+  const other = side === 'allies' ? 'opponents' : 'allies';
+  const otherIndex = nextEmptyIndex(state.bans[other]);
+  if (otherIndex !== null) return setSelection('ban', other, otherIndex);
+  const pickSide = nextEmptyIndex(state[side]) !== null ? side : other;
+  setSelection('pick', pickSide, nextEmptyIndex(state[pickSide]) ?? 0);
+}
+
+function statsSiteUrl(champion, role) {
+  if (!champion || role == null) return '#';
+  let id = String(champion.id || champion.name || '').toLowerCase();
+  if (id === 'monkeyking') id = 'wukong';
+  const lolalytics = ['top', 'jungle', 'middle', 'bottom', 'support'];
+  const ugg = ['top', 'jungle', 'mid', 'adc', 'support'];
+  const site = state.config.defaultStatsSite;
+  if (site === 'u.gg') return `https://u.gg/lol/champions/${encodeURIComponent(id)}/build/${ugg[role]}`;
+  if (site === 'op.gg') return `https://op.gg/champions/${encodeURIComponent(id)}/${ugg[role]}/build`;
+  return `https://lolalytics.com/lol/${encodeURIComponent(id)}/build/?lane=${lolalytics[role]}`;
+}
+
+function formatDelta(value, digits = 2) {
+  if (!Number.isFinite(Number(value))) return '—';
+  const n = Number(value) * 100;
+  return `${n > 0.0000001 ? '+' : n < -0.0000001 ? '-' : ''}${Math.abs(n).toFixed(digits)}%`;
+}
+
+function banPointsClass(value) {
+  if (value > 0.00005) return 'text-winrate-good';
+  if (value < -0.00005) return 'text-winrate-meh';
+  return 'text-neutral-400';
 }
 
 function computeDamage(side) {
@@ -276,11 +481,65 @@ function computeDamage(side) {
   return total;
 }
 
+function setLanguage(language) {
+  state.language = language === 'zh' ? 'zh' : 'en';
+  localStorage.setItem('draftgap.language', state.language);
+  closeContextMenu();
+  renderAll();
+}
+
+function openLanguageMenu(anchor) {
+  openContextMenu(anchor, [
+    { label: `English${state.language === 'en' ? ' ✓' : ''}`, action: () => setLanguage('en') },
+    { label: `Simplified Chinese${state.language === 'zh' ? ' ✓' : ''}`, action: () => setLanguage('zh') },
+  ]);
+}
+
+function setAnalyzeHovers(enabled) {
+  state.config.analyzeHovers = Boolean(enabled);
+  localStorage.setItem('draftgap.analyzeHovers', state.config.analyzeHovers ? '1' : '0');
+  renderSettingsControls();
+  renderHoverToggle();
+  predictNow();
+}
+
+function renderHoverToggle() {
+  const button = $('analyze-hovers-btn');
+  const enabled = Boolean(state.config.analyzeHovers);
+  const setting = $('analyze-hovers');
+  if (setting) setting.checked = enabled;
+  if (!button) return;
+  button.setAttribute('aria-pressed', String(enabled));
+  button.setAttribute('aria-label', enabled ? 'Stop analyzing hovered champions in the draft' : 'Analyze hovered champions in the draft');
+  button.title = enabled ? 'Stop analyzing hovered champions in the draft' : 'Analyze hovered champions in the draft';
+  button.classList.toggle('text-neutral-50', enabled);
+  button.classList.toggle('text-neutral-700', !enabled);
+  const icon = button.querySelector('svg');
+  if (icon) icon.innerHTML = enabled ? HOVER_ON_SVG : HOVER_OFF_SVG;
+}
+
 function renderHeader() {
   const dataset = state.bootstrap?.dataset;
   $('patch-label').textContent = patchLabel(dataset?.version);
   $('updated-label').textContent = relativeTime(dataset?.date);
   $('updated-label').title = dataset?.date || '';
+  const sync = $('sync-btn');
+  if (sync) {
+    const client = state.leagueClient || {};
+    sync.disabled = Boolean(client.syncing);
+    sync.setAttribute('aria-busy', String(Boolean(client.syncing)));
+    sync.textContent = client.syncing
+      ? 'Syncing…'
+      : state.config.disableLeagueClientIntegration
+        ? 'League client disabled'
+        : client.state === 'champ_select'
+          ? 'League client · champ select'
+          : client.connected
+            ? 'League client connected'
+            : 'Sync with league client';
+    sync.title = client.message || 'Sync the current Champion Select draft';
+  }
+  renderHoverToggle();
 }
 
 function sidebarHTML(side) {
@@ -302,50 +561,60 @@ function sidebarHTML(side) {
       <div class="bg-blue-500 transition-all duration-500" style="width:${magic}%"></div>
       <div class="bg-neutral-100 transition-all duration-500" style="width:${trueDamage}%"></div>
     </div>
-    <div class="flex-1 flex justify-center items-center bg-[#141414]">
+    <div class="peer/header flex-1 flex justify-center items-center bg-[#141414]">
       <span class="text-[2.5rem] text-center leading-tight">${title}<br>
         <span class="sidebar-score ${classForScore} transition-colors duration-500" style="font-variant-numeric:tabular-nums;">${scoreText(shown)}</span>
       </span>
     </div>
-    ${picks.map((pick, index) => pickHTML(side, pick, index, activeSide && state.activePickBySide[side] === index)).join('')}
-    <div class="absolute right-1 top-0">
+    ${picks.map((pick, index) => pickHTML(side, pick, index, activeSide && isSelectedPick(side, index))).join('')}
+    <div class="shrink-0 flex items-center justify-center gap-2 px-2 py-2 border-t border-neutral-700" aria-label="${title} bans"><span class="uppercase text-lg leading-none text-neutral-400">Bans</span><div class="draft-bans-row">${state.bans[side].map((ban, index) => banSlotHTML(side, ban, index)).join('')}</div></div>
+    <div class="team-menu absolute right-0 top-0 transition-opacity [@media(hover:hover)]:opacity-0 peer-hover/header:opacity-100 hover:opacity-100 has-focus-visible:opacity-100">
       <button type="button" class="pick-menu uppercase inline-flex items-center font-medium rounded-md transition ease-in-out duration-150 hover:bg-white/10 text-xl px-1 py-2" data-side-menu="${side}" title="Team menu" aria-label="${title} team menu" aria-haspopup="menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="h-7" aria-hidden="true">${DOTS_SVG}</svg>
       </button>
     </div>`;
 }
 
+function banSlotHTML(side, ban, index) {
+  const selected = state.selection.type === 'ban' && state.selection.team === side && state.selection.index === index;
+  if (!ban) return `<button type="button" class="ban-slot ${selected ? 'border-white! bg-neutral-700' : ''}" data-ban-side="${side}" data-ban-index="${index}" aria-label="Ban ${index + 1}"><svg viewBox="0 0 20 20" fill="currentColor" stroke="none" class="w-1/2 text-neutral-600 ${selected ? 'text-neutral-300!' : ''}" aria-hidden="true">${NO_SYMBOL_SVG}</svg></button>`;
+  const champion = state.byKey.get(ban.key);
+  return `<button type="button" class="ban-slot ban-slot--filled ${selected ? 'border-white! bg-neutral-700' : ''}" data-ban-side="${side}" data-ban-index="${index}" aria-label="${esc(championName(champion) || ban.name)} ban"><img src="https://ddragon.leagueoflegends.com/cdn/${esc(state.bootstrap?.dataset?.version || '16.22.1')}/img/champion/${esc(champion?.id || ban.id || ban.key)}.png" alt="" class="absolute inset-0 w-full h-full object-cover scale-110" style="filter:grayscale(1)"><span class="ban-slash absolute inset-0"></span></button>`;
+}
+
 function pickHTML(side, pick, index, active) {
-  const activeClass = active ? 'bg-neutral-700!' : '';
+  const activeClass = active ? 'bg-white/5!' : '';
+  const bar = active ? `<div class="absolute top-0 bottom-0 w-[2px] bg-white pointer-events-none ${side === 'allies' ? 'left-0' : 'right-0'}"></div>` : '';
   if (!pick) {
     return `
-      <div class="pick-slot flex-1 relative border-t-2 border-neutral-700 hover:bg-neutral-800 transition-colors duration-150 ease-in-out ${activeClass}" data-side="${side}" data-pick="${index}">
-        <span class="absolute top-2 left-2 uppercase text-2xl leading-none">PICK ${index + 1}</span>
+      <div class="group/pick pick-slot flex-1 relative border-t border-neutral-700 hover:bg-neutral-800/50 transition-colors duration-150 ease-in-out ${activeClass}" data-side="${side}" data-pick="${index}">
+        <span class="absolute top-2 left-3 uppercase text-2xl leading-none text-neutral-500">PICK ${index + 1}</span>
         <div class="absolute right-0 top-0">
           <button type="button" class="pick-menu uppercase inline-flex items-center font-medium rounded-md transition ease-in-out duration-150 hover:bg-white/10 text-xl px-1 py-2" data-menu-side="${side}" data-menu-pick="${index}" aria-label="Pick ${index + 1} options" aria-haspopup="menu">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="h-7" aria-hidden="true">${DOTS_SVG}</svg>
           </button>
         </div>
-      </div>`;
+        ${bar}</div>`;
   }
   const champion = state.byKey.get(pick.key);
+  const hovering = Boolean(pick.hover);
   const splash = `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${encodeURIComponent(champion?.id || pick.id || pick.key)}_0.jpg`;
   return `
-    <div class="pick-slot flex-1 relative border-t-2 border-neutral-700 hover:bg-neutral-800 transition-colors duration-150 ease-in-out ${activeClass}" data-side="${side}" data-pick="${index}">
-      <div class="absolute top-0 bottom-0 left-0 h-full w-full" style="background-position:center 20%;background-size:cover;background-image:linear-gradient(rgba(25,25,25,.8) 0%,rgba(0,0,0,0) 50%,rgba(25,25,25,.8) 100%),url(&quot;${esc(splash)}&quot;)"></div>
-      <span class="absolute top-2 left-2 uppercase text-2xl leading-none">${esc(championName(champion) || pick.name)}</span>
+    <div class="group/pick pick-slot flex-1 relative border-t border-neutral-700 hover:bg-neutral-800/50 transition-colors duration-150 ease-in-out ${activeClass}" data-side="${side}" data-pick="${index}">
+      <div class="absolute top-0 bottom-0 left-0 h-full w-full ${hovering ? 'animate-pulse' : ''}" style="background-position:center 20%;background-size:cover;background-image:linear-gradient(rgba(25,25,25,.8) 0%,rgba(0,0,0,0) 50%,rgba(25,25,25,.8) 100%),url(&quot;${esc(splash)}&quot;)"></div>
+      <span class="absolute top-2 left-3 uppercase text-2xl leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">${esc(championName(champion) || pick.name)}</span>
       <div class="absolute bottom-0 left-0 right-0 flex justify-end overflow-x-auto pt-1 overflow-y-hidden bottom-1">
         <div class="flex flex-col items-center relative group mx-[0.4rem]">
           <div class="text-md">${roleIcon(pick.role, 'h-8 lg:h-10')}</div>
-          <svg viewBox="0 0 20 20" fill="currentColor" stroke="none" class="absolute -top-1 -right-1 w-[20px]" style="filter:drop-shadow(rgb(25,25,25) 2px 0 0) drop-shadow(rgb(25,25,25) -2px 0 0) drop-shadow(rgb(25,25,25) 0 2px 0) drop-shadow(rgb(25,25,25) 0 -2px 0)">${LOCK_PATH}</svg>
+          <svg viewBox="0 0 20 20" fill="currentColor" stroke="none" class="absolute -top-1 -right-1 w-[20px]" style="filter:drop-shadow(rgb(25,25,25) 2px 0 0) drop-shadow(rgb(25,25,25) -2px 0 0) drop-shadow(rgb(25,25,25) 0 2px 0) drop-shadow(rgb(25,25,25) 0 -2px 0)">${hovering ? NO_SYMBOL_SVG : LOCK_PATH}</svg>
         </div>
       </div>
-      <div class="absolute right-0 top-0">
+      <div class="absolute right-0 top-0 transition-opacity [@media(hover:hover)]:opacity-40 group-hover/pick:opacity-100 has-focus-visible:opacity-100">
         <button type="button" class="pick-menu uppercase inline-flex items-center font-medium rounded-md transition ease-in-out duration-150 hover:bg-white/10 text-xl px-1 py-2" data-menu-side="${side}" data-menu-pick="${index}" aria-label="${esc(championName(champion) || pick.name)} pick options" aria-haspopup="menu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="h-7" aria-hidden="true">${DOTS_SVG}</svg>
         </button>
       </div>
-    </div>`;
+      ${bar}</div>`;
 }
 
 function sidebarTarget(side) {
@@ -399,11 +668,55 @@ function renderSidebars() {
   $('opponent-sidebar').innerHTML = sidebarHTML('opponents');
   $('ally-sidebar').onclick = sidebarClick;
   $('opponent-sidebar').onclick = sidebarClick;
+  $('ally-sidebar').oncontextmenu = sidebarContextMenu;
+  $('opponent-sidebar').oncontextmenu = sidebarContextMenu;
   animateSidebarScore('allies', sidebarTarget('allies'));
   animateSidebarScore('opponents', sidebarTarget('opponents'));
 }
 
+function sidebarContextMenu(event) {
+  const ban = event.target.closest('[data-ban-side]');
+  const pick = event.target.closest('[data-side][data-pick]');
+  const team = event.target.closest('[data-side-menu]');
+  if (!ban && !pick && !team) return;
+  event.preventDefault();
+  if (ban) {
+    if (state.bans[ban.dataset.banSide][Number(ban.dataset.banIndex)]) openBanMenu(ban.dataset.banSide, Number(ban.dataset.banIndex), ban);
+    else { setSelection('ban', ban.dataset.banSide, Number(ban.dataset.banIndex)); renderAll(); }
+    return;
+  }
+  if (pick) {
+    openPickMenu(pick.dataset.side, Number(pick.dataset.pick), pick);
+    return;
+  }
+  openTeamMenu(team.dataset.sideMenu, team);
+}
+
+function renderMobilePicks() {
+  const node = $('mobile-picks');
+  if (!node) return;
+  const row = (side) => `<div class="mobile-team-row"><button type="button" class="mobile-team-label" data-mobile-side="${side}"><span>${side === 'allies' ? 'ALLY' : 'OPPONENT'}</span><strong class="${winrateClass(sidebarTarget(side))}">${scoreText(sidebarTarget(side))}</strong></button><div class="mobile-pick-row">${state[side].map((pick, index) => { const champion = state.byKey.get(pick?.key); const selected = isSelectedPick(side, index); return `<button type="button" class="mobile-pick-slot ${selected ? 'is-selected' : ''}" data-mobile-side="${side}" data-mobile-pick="${index}" aria-label="${esc(championName(champion) || `Pick ${index + 1}`)}">${champion ? `<img src="https://ddragon.leagueoflegends.com/cdn/${esc(state.bootstrap?.dataset?.version || '16.22.1')}/img/champion/${esc(champion.id)}.png" alt="" class="absolute inset-0 w-full h-full object-cover scale-110">${pick.role != null ? `<span class="mobile-role-badge">${roleIcon(pick.role, 'h-3.5')}</span>` : ''}` : `<span class="text-neutral-600 text-lg">${index + 1}</span>`}</button>`; }).join('')}</div><button type="button" class="mobile-team-menu" data-mobile-menu="${side}" aria-label="${side} team menu">⋮</button></div>`;
+  node.innerHTML = `${row('allies')}${row('opponents')}`;
+  node.onclick = (event) => {
+    const menu = event.target.closest('[data-mobile-menu]');
+    if (menu) { openTeamMenu(menu.dataset.mobileMenu, menu); return; }
+    const pick = event.target.closest('[data-mobile-pick]');
+    if (pick) { setSelection('pick', pick.dataset.mobileSide, Number(pick.dataset.mobilePick)); renderAll(); if (state[pick.dataset.mobileSide][Number(pick.dataset.mobilePick)]) predictNow(); }
+    const sideButton = event.target.closest('[data-mobile-side]');
+    if (sideButton && !pick) { setSelection(state.selection.type, sideButton.dataset.mobileSide, state.selection.type === 'ban' ? nextEmptyIndex(state.bans[sideButton.dataset.mobileSide]) ?? 0 : nextEmptyIndex(state[sideButton.dataset.mobileSide]) ?? 0); renderAll(); }
+  };
+}
+
 function sidebarClick(event) {
+  const banButton = event.target.closest('[data-ban-side]');
+  if (banButton) {
+    event.stopPropagation();
+    const side = banButton.dataset.banSide;
+    const index = Number(banButton.dataset.banIndex);
+    if (state.bans[side][index]) openBanMenu(side, index, banButton);
+    else { setSelection('ban', side, index); renderAll(); }
+    return;
+  }
   const menuButton = event.target.closest('[data-menu-side]');
   if (menuButton) {
     event.stopPropagation();
@@ -420,54 +733,71 @@ function sidebarClick(event) {
   if (!slot) return;
   const side = slot.dataset.side;
   const pick = Number(slot.dataset.pick);
-  state.activeSide = side;
-  state.sideToggle = side;
-  state.activePick = pick;
-  state.activePickBySide[side] = pick;
-  renderSidebars();
-  renderSideToggle();
+  setSelection('pick', side, pick);
+  renderAll();
+  if (state[side][pick]) predictNow();
+}
+
+function openBanMenu(side, index, anchor) {
+  const existing = state.bans[side][index];
+  if (existing) {
+    openContextMenu(anchor, [{ label: championName(state.byKey.get(existing.key)) || existing.name, info: true }, { separator: true }, { label: 'Remove ban', action: () => { state.bans[side][index] = null; setSelection('ban', side, index); predictNow(); renderAll(); } }]);
+    return;
+  }
+  setSelection('ban', side, index);
+  renderAll();
 }
 
 function openPickMenu(side, index, anchor) {
   const pick = state[side][index];
   const items = [];
   if (pick) {
-    items.push({ label: 'Remove pick', action: () => { state[side][index] = null; predictNow(); renderAll(); } });
+    items.push({ label: 'Reset', action: () => { state[side][index] = null; setSelection('pick', side, index); predictNow(); renderAll(); } });
+    const champion = state.byKey.get(pick.key);
+    items.push({ label: state.config.defaultStatsSite, action: () => window.open(statsSiteUrl(champion, pick.role), '_blank', 'noopener') });
+    items.push({ label: 'Analysis', action: () => showChampionInfo(pick.key, pick.role, anchor, null) });
+    items.push({ label: pick.hover ? 'Lock champion' : 'Mark as hover', action: () => { pick.hover = !pick.hover; setSelection('pick', side, index); predictNow(); renderAll(); } });
+    items.push({ label: isChampionOwned(pick.key) ? 'Mark as unowned' : 'Mark as owned', action: () => { setChampionOwned(pick.key, !isChampionOwned(pick.key)); renderAll(); } });
     items.push({ separator: true });
     for (const role of ROLES) {
       items.push({
         label: `${ROLE_NAMES[role]}${pick.role === role ? ' ✓' : ''}`,
-        action: () => { pick.role = role; predictNow(); renderAll(); },
+        action: () => { pick.role = role; setSelection('pick', side, index); predictNow(); renderAll(); },
       });
     }
   } else {
-    items.push({ label: 'Clear team', action: () => { state[side] = [null, null, null, null, null]; predictNow(); renderAll(); } });
+    items.push({ label: 'Reset', action: () => { setSelection('pick', side, index); renderAll(); } });
   }
   openContextMenu(anchor, items);
 }
 
 function openTeamMenu(side, anchor) {
   openContextMenu(anchor, [
-    { label: `Clear ${side === 'allies' ? 'ally' : 'opponent'} picks`, action: () => { state[side] = [null, null, null, null, null]; predictNow(); renderAll(); } },
-    { label: 'Clear all picks', action: () => { state.allies = [null, null, null, null, null]; state.opponents = [null, null, null, null, null]; predictNow(); renderAll(); } },
+    { label: 'Reset team', action: () => { state[side] = [null, null, null, null, null]; state.bans[side] = [null, null, null, null, null]; setSelection('pick', side, 0); predictNow(); renderAll(); } },
     { separator: true },
     { label: 'Quick JSON', action: () => openJsonModal() },
   ]);
 }
 
 function openContextMenu(anchor, items) {
+  const rect = anchor.getBoundingClientRect();
+  openContextMenuAt(rect.right, rect.bottom, items, anchor);
+}
+
+function openContextMenuAt(x, y, items, anchor = null) {
   const menu = $('context-menu');
   menu._anchor = anchor;
+  if (anchor?.setAttribute) anchor.setAttribute('aria-expanded', 'true');
   menu.innerHTML = items.map((item, index) => {
     if (item.separator) return '<div class="my-1.5 h-px border-neutral-700 bg-neutral-700" role="separator"></div>';
     if (item.info) return `<div role="menuitem" tabindex="-1" class="w-full text-left relative flex select-none items-center px-3 py-1.5 text-lg text-neutral-400">${esc(item.label)}</div>`;
-    return `<button type="button" role="menuitem" tabindex="-1" class="w-full text-left relative flex select-none items-center px-3 py-1.5 text-lg hover:bg-neutral-700 focus:bg-neutral-700 transition-colors uppercase" data-menu-index="${index}">${esc(item.label)}</button>`;
+    if (item.href) return `<a role="menuitem" tabindex="-1" class="w-full text-left relative flex select-none items-center px-3 py-1.5 text-lg hover:bg-neutral-700 focus:bg-neutral-700 transition-colors uppercase" data-menu-index="${index}" href="${esc(item.href)}"${item.target ? ` target="${esc(item.target)}"` : ''}${item.rel ? ` rel="${esc(item.rel)}"` : ''}>${esc(item.label)}</a>`;
+    return `<button type="button" role="menuitem" tabindex="-1" class="w-full text-left relative flex select-none items-center px-3 py-1.5 text-lg hover:bg-neutral-700 focus:bg-neutral-700 transition-colors uppercase ${item.disabled ? 'opacity-40' : ''}" data-menu-index="${index}" ${item.disabled ? 'disabled' : ''}>${esc(item.label)}</button>`;
   }).join('');
   menu.classList.remove('hidden');
-  const rect = anchor.getBoundingClientRect();
   const width = 220;
-  let left = Math.min(window.innerWidth - width - 8, Math.max(8, rect.right - width));
-  let top = Math.min(window.innerHeight - 40, rect.bottom + 4);
+  let left = Math.min(window.innerWidth - width - 8, Math.max(8, x - width));
+  let top = Math.min(window.innerHeight - 40, Math.max(8, y + 4));
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
   menu.style.minWidth = `${width}px`;
@@ -521,13 +851,14 @@ function closeContextMenu(restoreFocus = false) {
   menu.onkeydown = null;
   menu._anchor = null;
   document.removeEventListener('pointerdown', outsideMenu);
+  if (anchor?.setAttribute) anchor.setAttribute('aria-expanded', 'false');
   if (restoreFocus && anchor?.isConnected) anchor.focus();
 }
 
 function renderSideToggle() {
   const ally = $('side-ally');
   const opponent = $('side-opponent');
-  const active = state.sideToggle;
+  const active = selectionTeam();
   ally.className = `side-btn text-lg relative inline-flex items-center border text-neutral-300 border-neutral-700 bg-primary px-3 py-1 font-medium hover:bg-neutral-800 uppercase rounded-l-md ${active === 'allies' ? 'text-white bg-neutral-700!' : ''}`;
   opponent.className = `side-btn text-lg relative inline-flex items-center border text-neutral-300 border-neutral-700 bg-primary px-3 py-1 font-medium hover:bg-neutral-800 uppercase rounded-r-md -ml-px ${active === 'opponents' ? 'text-white bg-neutral-700!' : ''}`;
   ally.setAttribute('aria-pressed', String(active === 'allies'));
@@ -558,14 +889,66 @@ function draftRows() {
       winrate: suggestion.winrate,
       winrateText: suggestion.winrateText,
       damage: champion.roleMap?.get(suggestion.role)?.damage,
+      unowned: !isChampionOwned(champion.key),
     };
     rows.push({ champion, roleEntry });
   }
   return rows;
 }
 
+function banRows() {
+  if (!state.bootstrap) return [];
+  return (state.banSuggestions?.[selectionTeam()] || []).map((suggestion) => ({
+    suggestion,
+    champion: state.byKey.get(String(suggestion.championKey)),
+  })).filter((row) => row.champion);
+}
+
+function renderBanTable() {
+  const query = state.search.trim().toLowerCase();
+  const rows = banRows().filter(({ champion, suggestion }) => {
+    if (state.roleFilter !== null && !suggestion.threats?.some((threat) => threat.role === state.roleFilter)) return false;
+    if (state.favoritesOnly && !state.favorites.has(`${champion.key}:${suggestion.threats?.[0]?.role}`)) return false;
+    if (!query) return true;
+    return [champion.name, champion.nameZh, champion.id, champion.key].filter(Boolean).some((value) => String(value).toLowerCase().includes(query));
+  });
+  const body = rows.map(({ champion, suggestion }) => {
+    const threats = [...(suggestion.threats || [])].sort((a, b) => (b.threat || 0) - (a.threat || 0));
+    const main = threats[0] || { role: 0, probability: 0, delta: 0 };
+    const secondary = threats.slice(1);
+    const roles = `<div class="ban-role-stack"><div>${roleIcon(main.role, 'h-8')}</div>${secondary.length ? `<div class="ban-role-secondary">${secondary.map((threat) => roleIcon(threat.role, 'h-4')).join('')}</div>` : ''}</div>`;
+    const threatTitle = ['Expected enemy winrate removed by role', ...threats.map((threat) => `${ROLE_NAMES[threat.role] || threat.role} ${(Number(threat.probability || 0) * 100).toFixed(1)}% pick ${formatDelta(threat.delta, 2)} WR ${formatDelta(Math.max(0, threat.threat || 0), 2)}`)].join('\n');
+    const favorite = state.favorites.has(`${champion.key}:${main.role}`);
+    const rowTabIndex = rows[0]?.champion.key === champion.key ? 0 : -1;
+    return `<tr class="transition duration-200 ease-out group/row hover:bg-neutral-800" data-ban-champion-key="${esc(champion.key)}" data-role="${main.role}" tabindex="${rowTabIndex}">
+      <td class="whitespace-nowrap py-3 px-2 pl-4"><button type="button" class="favorite-btn" data-favorite-key="${esc(champion.key)}" data-favorite-role="${main.role}" title="Favourite" aria-pressed="${favorite}" tabindex="-1"><svg viewBox="0 0 24 24" fill="${favorite ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" class="w-6 ${favorite ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-50'}" aria-hidden="true">${STAR_SVG}</svg></button></td>
+      <td class="whitespace-nowrap py-3 px-2">${roles}</td>
+      <td class="whitespace-nowrap py-3 px-2"><div class="flex gap-2">${championIcon(champion, 36)}<span class="uppercase truncate">${esc(championName(champion))}</span></div></td>
+      <td class="whitespace-nowrap py-3 px-2"><div class="flex justify-end text-neutral-300" style="font-variant-numeric:tabular-nums">${(Number(main.probability || 0) * 100).toFixed(1)}%</div></td>
+      <td class="whitespace-nowrap py-3 px-2"><div class="flex justify-end ${banPointsClass(Number(main.delta || 0))}" style="font-variant-numeric:tabular-nums">${formatDelta(main.delta, 2)}</div></td>
+      <td class="whitespace-nowrap py-3 px-2 pr-4"><div class="flex justify-end ${banPointsClass(Number(suggestion.score || 0))}" style="font-variant-numeric:tabular-nums" title="${esc(threatTitle)}">${formatDelta(suggestion.score, 2)}</div></td>
+    </tr>`;
+  }).join('');
+  $('draft-table').innerHTML = `<table class="min-w-full text-lg md:text-xl lg:text-2xl"><caption class="visually-hidden">Ban suggestions for the ${selectionTeam() === 'allies' ? 'ally' : 'opponent'} team</caption><thead class="bg-neutral-900 sticky top-0 z-1"><tr><th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap pl-4 w-1">★</th><th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap">Roles</th><th scope="col" class="py-3 px-2 text-left font-normal uppercase w-full whitespace-nowrap">Champion</th><th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap">Pickrate</th><th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap">Winrate</th><th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap pr-4">Ban value</th></tr></thead><tbody class="divide-y divide-neutral-800 bg-primary">${body || '<tr><td colspan="6" class="py-10 text-center text-neutral-500 uppercase">No ban suggestions</td></tr>'}</tbody></table>`;
+  $('draft-table').onclick = banTableClick;
+  $('draft-table').oncontextmenu = banTableContextMenu;
+  $('draft-table').onkeydown = banTableKeydown;
+  $('favorites-btn').setAttribute('aria-pressed', String(state.favoritesOnly));
+  pendingRowFocus = null;
+}
+
 function renderDraftTable() {
   if (!state.bootstrap) return;
+  if (state.selection.type === 'ban') {
+    const enemy = selectionTeam() === 'allies' ? 'opponents' : 'allies';
+    const filledEnemyRoles = new Set(state[enemy].filter(Boolean).map((pick) => pick.role));
+    if (state.roleFilter !== null && filledEnemyRoles.has(state.roleFilter)) {
+      state.roleFilter = null;
+      renderRoleFilter();
+    }
+    renderBanTable();
+    return;
+  }
   const lockedRoles = new Set(state[state.sideToggle].filter(Boolean).map((pick) => pick.role));
   if (state.roleFilter !== null && lockedRoles.has(state.roleFilter)) {
     state.roleFilter = null;
@@ -573,20 +956,44 @@ function renderDraftTable() {
   }
   const query = state.search.trim().toLowerCase();
   const picked = pickedKeys();
-  const rows = draftRows().filter(({ champion, roleEntry }) => {
+  let rows = draftRows().filter(({ champion, roleEntry }) => {
     if (state.roleFilter !== null && state.roleFilter !== roleEntry.role) return false;
     if (state.favoritesOnly && !state.favorites.has(`${champion.key}:${roleEntry.role}`)) return false;
     if (!query) return true;
     return [champion.name, champion.nameZh, champion.id, champion.key]
       .filter(Boolean).some((value) => String(value).toLowerCase().includes(query));
   });
+  const bans = bannedKeys();
+  if (state.config.banPlacement === 'hidden') rows = rows.filter(({ champion, roleEntry }) => !roleEntry.banned && !bans.has(champion.key));
+  if (state.config.unownedPlacement === 'hidden') rows = rows.filter(({ champion }) => isChampionOwned(champion.key));
+  rows.sort((a, b) => {
+    if (state.config.showFavouritesAtTop) {
+      const af = state.favorites.has(`${a.champion.key}:${a.roleEntry.role}`) ? 1 : 0;
+      const bf = state.favorites.has(`${b.champion.key}:${b.roleEntry.role}`) ? 1 : 0;
+      if (bf !== af) return bf - af;
+    }
+    if (state.config.banPlacement === 'bottom') {
+      const ab = Number(Boolean(a.roleEntry.banned || bans.has(a.champion.key)));
+      const bb = Number(Boolean(b.roleEntry.banned || bans.has(b.champion.key)));
+      if (ab !== bb) return ab - bb;
+    }
+    if (state.config.unownedPlacement === 'bottom') {
+      const au = Number(!isChampionOwned(a.champion.key));
+      const bu = Number(!isChampionOwned(b.champion.key));
+      if (au !== bu) return au - bu;
+    }
+    return 0;
+  });
   let firstFocusable = true;
   const body = rows.map(({ champion, roleEntry }) => {
     const isPicked = picked.has(champion.key);
+    const isBanned = Boolean(roleEntry.banned || bans.has(champion.key));
+    const isUnowned = !isChampionOwned(champion.key);
+    const isSelected = selectedPick()?.key === champion.key;
     const favorite = state.favorites.has(`${champion.key}:${roleEntry.role}`);
     const rowTabIndex = !isPicked && firstFocusable ? 0 : -1;
     if (!isPicked && firstFocusable) firstFocusable = false;
-    return `<tr class="transition duration-200 ease-out group/row hover:bg-neutral-800 ${isPicked ? 'opacity-30' : ''}" data-champion-key="${esc(champion.key)}" data-role="${roleEntry.role}" data-winrate-text="${esc(roleEntry.winrateText)}" tabindex="${rowTabIndex}">
+    return `<tr class="transition duration-200 ease-out group/row hover:bg-neutral-800 ${isPicked || isBanned ? 'opacity-30' : ''} ${isUnowned ? 'draft-row--unowned' : ''} ${isSelected ? 'bg-neutral-800! shadow-[inset_3px_0_0_var(--color-neutral-300)]' : ''}" data-champion-key="${esc(champion.key)}" data-role="${roleEntry.role}" data-winrate-text="${esc(roleEntry.winrateText)}" data-banned="${isBanned}" data-unowned="${isUnowned}" tabindex="${rowTabIndex}" title="${isUnowned ? 'Champion not marked as owned' : ''}">
       <td class="whitespace-nowrap py-3 px-2 group/cell transition-colors pl-4 hover:bg-neutral-800 cursor-default">
         <div class="flex items-center justify-center">
           <button type="button" class="favorite-btn" data-favorite-key="${esc(champion.key)}" data-favorite-role="${roleEntry.role}" title="Favourite" aria-label="${favorite ? 'Remove' : 'Add'} ${esc(championName(champion))} ${ROLE_NAMES[roleEntry.role]} ${favorite ? 'from' : 'to'} favourites" aria-pressed="${favorite}" tabindex="-1">
@@ -600,6 +1007,7 @@ function renderDraftTable() {
       <td class="whitespace-nowrap py-3 px-2 group/cell transition-colors">
         <div class="flex gap-2">${championIcon(champion, 36)}<span class="uppercase truncate">${esc(championName(champion))}</span></div>
       </td>
+      ${state.config.showAdvancedWinrates ? `<td class="whitespace-nowrap py-3 px-2 group/cell transition-colors"><div class="flex justify-end" style="font-variant-numeric:tabular-nums">${esc(roleEntry.championWinrateText ?? '—')}</div></td><td class="whitespace-nowrap py-3 px-2 group/cell transition-colors"><div class="flex justify-end" style="font-variant-numeric:tabular-nums">${esc(roleEntry.matchupWinrateText ?? '—')}</div></td><td class="whitespace-nowrap py-3 px-2 group/cell transition-colors"><div class="flex justify-end" style="font-variant-numeric:tabular-nums">${esc(roleEntry.duoWinrateText ?? '—')}</div></td>` : ''}
       <td class="whitespace-nowrap py-3 px-2 group/cell transition-colors">
         <div class="flex justify-end"><span style="font-variant-numeric:tabular-nums" class="relative ${winrateClass(roleEntry.winrate)}">${esc(roleEntry.winrateText)}</span></div>
       </td>
@@ -616,12 +1024,14 @@ function renderDraftTable() {
       <th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap pl-4 w-1"><button id="favorites-header" class="inline-flex group" title="Favourites only" aria-label="Show favourites only" aria-pressed="${state.favoritesOnly}"><svg viewBox="0 0 24 24" fill="${state.favoritesOnly ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" class="w-6 inline group-hover:opacity-80 transition duration-200 ease-out opacity-50" aria-hidden="true">${STAR_SVG}</svg></button></th>
       <th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap w-1">Role</th>
       <th scope="col" class="py-3 px-2 text-left font-normal uppercase w-full whitespace-nowrap">Champion</th>
+       ${state.config.showAdvancedWinrates ? '<th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap">Champions</th><th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap">Matchups</th><th scope="col" class="py-3 px-2 text-left font-normal uppercase whitespace-nowrap">Duos</th>' : ''}
       <th scope="col" aria-sort="descending" class="py-3 px-2 text-left font-normal uppercase w-full whitespace-nowrap">Winrate</th>
       <th scope="col" class="py-3 px-2 text-left font-normal uppercase w-full whitespace-nowrap pr-4"></th>
     </tr></thead>
-    <tbody class="divide-y divide-neutral-800 bg-primary">${body || `<tr><td colspan="5" class="py-10 text-center text-neutral-500 uppercase">No champions match</td></tr>`}</tbody>
+    <tbody class="divide-y divide-neutral-800 bg-primary">${body || `<tr><td colspan="${state.config.showAdvancedWinrates ? 8 : 5}" class="py-10 text-center text-neutral-500 uppercase">No champions match</td></tr>`}</tbody>
   </table>`;
   $('draft-table').onclick = draftTableClick;
+  $('draft-table').oncontextmenu = draftTableContextMenu;
   $('draft-table').onkeydown = draftTableKeydown;
   $('draft-table').onfocusin = (event) => {
     const row = event.target.closest('tr[data-champion-key]');
@@ -697,8 +1107,91 @@ function draftTableClick(event) {
   }
   const row = event.target.closest('tr[data-champion-key]');
   if (!row) return;
-  if (row.classList.contains('opacity-30')) return;
   assignChampion(row.dataset.championKey, Number(row.dataset.role));
+}
+
+function championContextItems(key, role, { preview = true } = {}) {
+  const champion = state.byKey.get(key);
+  const picked = pickedKeys().has(key);
+  const banned = bannedKeys().has(key);
+  const owned = isChampionOwned(key);
+  const pickAvailable = (side) => nextEmptyIndex(state[side]) !== null;
+  const banAvailable = (side) => nextEmptyIndex(state.bans[side]) !== null;
+  const pickFor = (side) => {
+    if (!pickAvailable(side) || picked) return;
+    const index = state.selection.type === 'pick' && state.selection.team === side && state[side][state.selection.index] ? state.selection.index : nextEmptyIndex(state[side]);
+    if (index == null) return;
+    setSelection('pick', side, index);
+    assignChampion(key, role);
+  };
+  const banFor = (side) => {
+    if (!banAvailable(side) || picked || banned) return;
+    const index = nextEmptyIndex(state.bans[side]);
+    if (index == null) return;
+    state.bans[side][index] = { key, id: champion?.id, name: champion?.name, nameZh: champion?.nameZh };
+    selectNextAfterBan(side);
+    predictNow();
+    renderAll();
+  };
+  return [
+    { label: championName(champion) || key, info: true },
+    { separator: true },
+    { label: 'Pick for ally', disabled: !pickAvailable('allies') || picked, action: () => pickFor('allies') },
+    { label: 'Pick for opponent', disabled: !pickAvailable('opponents') || picked, action: () => pickFor('opponents') },
+    { label: 'Ban for ally', disabled: !banAvailable('allies') || picked || banned, action: () => banFor('allies') },
+    { label: 'Ban for opponent', disabled: !banAvailable('opponents') || picked || banned, action: () => banFor('opponents') },
+    { separator: true },
+    { label: state.favorites.has(`${key}:${role}`) ? 'Unfavourite' : 'Favourite', action: () => toggleFavoriteRow(key, role) },
+    { label: owned ? 'Mark as unowned' : 'Mark as owned', disabled: !champion, action: () => { setChampionOwned(key, !owned); renderDraftTable(); } },
+    { label: state.config.defaultStatsSite, disabled: !champion, action: () => window.open(statsSiteUrl(champion, role), '_blank', 'noopener') },
+    ...(preview ? [{ label: 'Preview', action: () => showChampionInfo(key, role, $('draft-table'), null) }] : []),
+  ];
+}
+
+function draftTableContextMenu(event) {
+  const row = event.target.closest('tr[data-champion-key]');
+  if (!row) return;
+  event.preventDefault();
+  openContextMenuAt(event.clientX, event.clientY, championContextItems(row.dataset.championKey, Number(row.dataset.role)));
+}
+
+function banTableClick(event) {
+  const favorite = event.target.closest('[data-favorite-key]');
+  if (favorite) {
+    event.stopPropagation();
+    toggleFavoriteRow(favorite.dataset.favoriteKey, Number(favorite.dataset.favoriteRole));
+    return;
+  }
+  const row = event.target.closest('tr[data-ban-champion-key]');
+  if (!row) return;
+  const suggestion = (state.banSuggestions?.[selectionTeam()] || []).find((item) => String(item.championKey) === row.dataset.banChampionKey);
+  const role = suggestion?.threats?.[0]?.role ?? 0;
+  const side = selectionTeam();
+  const index = state.selection.type === 'ban' && state.selection.team === side ? state.selection.index : nextEmptyIndex(state.bans[side]);
+  if (index == null) return;
+  state.bans[side][index] = { key: row.dataset.banChampionKey, id: state.byKey.get(row.dataset.banChampionKey)?.id, name: state.byKey.get(row.dataset.banChampionKey)?.name, nameZh: state.byKey.get(row.dataset.banChampionKey)?.nameZh };
+  selectNextAfterBan(side);
+  state.search = '';
+  $('draftTableSearch').value = '';
+  predictNow();
+  renderAll();
+}
+
+function banTableContextMenu(event) {
+  const row = event.target.closest('tr[data-ban-champion-key]');
+  if (!row) return;
+  event.preventDefault();
+  const suggestion = (state.banSuggestions?.[selectionTeam()] || []).find((item) => String(item.championKey) === row.dataset.banChampionKey);
+  openContextMenuAt(event.clientX, event.clientY, championContextItems(row.dataset.banChampionKey, suggestion?.threats?.[0]?.role ?? 0));
+}
+
+function banTableKeydown(event) {
+  const row = event.target.closest('tr[data-ban-champion-key]');
+  if (!row || event.target !== row) return;
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    banTableClick({ target: row });
+  }
 }
 
 function draftTableKeydown(event) {
@@ -738,13 +1231,32 @@ function draftTableKeydown(event) {
 function assignChampion(key, role) {
   const champion = state.byKey.get(key);
   if (!champion) return;
-  if (pickedKeys().has(key)) return;
-  const side = state.sideToggle;
-  const index = state.activePickBySide[side];
+  if (state.selection.type === 'ban') {
+    if (pickedKeys().has(key) || bannedKeys().has(key)) return;
+    const side = selectionTeam();
+    const index = state.selection.index ?? nextEmptyIndex(state.bans[side]);
+    if (index == null) return;
+    state.bans[side][index] = { key, id: champion.id, name: champion.name, nameZh: champion.nameZh };
+    selectNextAfterBan(side);
+    renderAll();
+    predictNow();
+    return;
+  }
+  if (pickedKeys().has(key) && selectedPick()?.key !== key) return;
+  const side = selectionTeam();
+  const index = state.selection.index ?? state.activePickBySide[side];
+  const old = state[side][index];
+  if (old?.key === key) return;
+  for (const otherSide of ['allies', 'opponents']) {
+    for (let i = 0; i < state.bans[otherSide].length; i += 1) {
+      if (state.bans[otherSide][i]?.key === key) state.bans[otherSide][i] = null;
+    }
+  }
   state[side][index] = { key, id: champion.id, name: champion.name, nameZh: champion.nameZh, role };
   const next = state[side].findIndex((pick) => !pick);
   state.activePickBySide[side] = next >= 0 ? next : index;
   state.activePick = state.activePickBySide[side];
+  setSelection('pick', side, next >= 0 ? next : index);
   if (state.roleFilter === role) state.roleFilter = null;
   state.search = '';
   $('draftTableSearch').value = '';
@@ -753,23 +1265,70 @@ function assignChampion(key, role) {
   predictNow();
 }
 
+function removeBanByKey(key) {
+  for (const side of ['allies', 'opponents']) {
+    for (let index = 0; index < state.bans[side].length; index += 1) {
+      if (state.bans[side][index]?.key === key) state.bans[side][index] = null;
+    }
+  }
+}
+
 function showChampionInfo(key, role, anchor, suggestionWinrateText) {
   const champion = state.byKey.get(key);
   const info = champion?.roleMap?.get(role);
   if (!info) return;
-  const items = [
-    { label: `${championName(champion)} · ${ROLE_NAMES[role]}`, info: true },
-    { separator: true },
-    { label: `Pick winrate ${suggestionWinrateText ?? info.winrateText}`, info: true },
-    { label: `Patch games ${Math.round(info.games)}`, info: true },
-    { label: `Base winrate ${info.winrateText}`, info: true },
-  ];
-  openContextMenu(anchor, items);
+  const side = selectionTeam();
+  const suggestion = (state.suggestions?.[side] || []).find((item) => String(item.championKey) === String(key) && Number(item.role) === Number(role));
+  const breakdown = state.prediction?.breakdown?.[side]?.rows?.find((row) => String(row.championKey) === String(key));
+  const roleName = ROLE_NAMES[role] || 'Flexible';
+  const dialog = $('champion-dialog');
+  if (!dialog) return;
+  $('champion-dialog-title').textContent = championName(champion) || champion.name;
+  $('champion-dialog-subtitle').textContent = `${roleName} · ${side === 'allies' ? 'Ally' : 'Opponent'} suggestion`;
+  const splashId = champion.id || champion.key;
+  const pickText = suggestionWinrateText ?? suggestion?.winrateText ?? info.winrateText;
+  const contribution = breakdown ? `
+    <section>
+      <h3 class="uppercase text-lg text-neutral-400 mb-2">Draft contribution</h3>
+      <div class="champion-preview-grid">
+        <div class="champion-preview-stat"><small>Base</small><strong class="${winrateClass(breakdown.baseWinrate)}">${esc(breakdown.baseText)}</strong></div>
+        <div class="champion-preview-stat"><small>Matchup</small><strong class="${winrateClass(breakdown.matchupWinrate)}">${esc(breakdown.matchupText)}</strong></div>
+        <div class="champion-preview-stat"><small>Duo</small><strong class="${winrateClass(breakdown.duoWinrate)}">${esc(breakdown.duoText)}</strong></div>
+        <div class="champion-preview-stat"><small>Total</small><strong class="${winrateClass(breakdown.totalWinrate)}">${esc(breakdown.totalText)}</strong></div>
+      </div>
+    </section>` : '';
+  $('champion-dialog-body').innerHTML = `
+    <div class="champion-preview-head">
+      <img src="https://ddragon.leagueoflegends.com/cdn/${esc(state.bootstrap?.dataset?.version || '16.22.1')}/img/champion/${esc(splashId)}.png" alt="">
+      <div><div class="champion-preview-name">${esc(championName(champion))}</div><div class="champion-preview-role">${esc(roleName)}</div></div>
+    </div>
+    <div class="champion-preview-grid">
+      <div class="champion-preview-stat"><small>Pick winrate</small><strong class="${winrateClass(suggestion?.winrate ?? info.winrate)}">${esc(pickText)}%</strong></div>
+      <div class="champion-preview-stat"><small>Patch games</small><strong>${esc(Math.round(info.games))}</strong></div>
+      <div class="champion-preview-stat"><small>Base winrate</small><strong class="${winrateClass(info.winrate)}">${esc(info.winrateText)}%</strong></div>
+      <div class="champion-preview-stat"><small>Ownership</small><strong>${isChampionOwned(key) ? 'Owned' : 'Unowned'}</strong></div>
+    </div>
+    ${contribution}
+    <div class="ui-actions">
+      <button type="button" class="ui-btn ui-btn--primary" data-champion-action="pick">Pick for ${side === 'allies' ? 'ally' : 'opponent'}</button>
+      <button type="button" class="ui-btn" data-champion-action="ban">Ban for ${side === 'allies' ? 'ally' : 'opponent'}</button>
+      <button type="button" class="ui-btn" data-champion-action="analysis">Draft analysis</button>
+      <button type="button" class="ui-btn" data-champion-action="ownership">Mark ${isChampionOwned(key) ? 'unowned' : 'owned'}</button>
+    </div>`;
+  dialog._championKey = key;
+  dialog._championRole = role;
+  if (!dialog.open) dialog.showModal();
+}
+
+function closeChampionInfo() {
+  const dialog = $('champion-dialog');
+  if (dialog?.open) dialog.close();
 }
 
 function renderAll() {
   renderHeader();
   renderSidebars();
+  renderMobilePicks();
   renderSideToggle();
   renderRoleFilter();
   renderDraftTable();
@@ -813,7 +1372,7 @@ function initTablist() {
 }
 
 function payloadForDraft() {
-  const team = (side) => state[side].filter(Boolean).map((pick) => ({ champion: pick.key, role: pick.role }));
+  const team = (side) => state[side].filter(Boolean).map((pick) => ({ champion: pick.key, role: pick.role, ...(pick.hover ? { hover: true } : {}) }));
   const allies = team('allies');
   const opponents = team('opponents');
   // If the user picked two champions with the same role, let the model infer
@@ -825,10 +1384,15 @@ function payloadForDraft() {
   return {
     allies: dedupeRoles(allies),
     opponents: dedupeRoles(opponents),
+    bans: [...state.bans.allies, ...state.bans.opponents].filter(Boolean).map((ban) => ban.key),
+    ...(state.selection.type === 'pick' && selectedPick() ? { replacing: { team: selectionTeam(), champion: selectedPick().key } } : {}),
     riskLevel: state.config.riskLevel,
     ignoreChampionWinrates: state.config.ignoreChampionWinrates,
+    analyzeHovers: state.config.analyzeHovers,
     minGames: state.config.minGames,
     suggestions: 1000,
+    banSuggestions: 1000,
+    ...(state.selection.type === 'ban' && state.roleFilter !== null ? { banRole: state.roleFilter } : {}),
     includeTables: true,
     scaling: true,
   };
@@ -851,6 +1415,7 @@ async function predict() {
     if (requestId !== state.requestId) return;
     state.prediction = result;
     state.suggestions = result.suggestions || { allies: [], opponents: [] };
+    state.banSuggestions = result.banSuggestions || { allies: [], opponents: [] };
     renderSidebars();
     renderDraftTable();
     if (state.tab === 'analysis') renderAnalysis();
@@ -875,13 +1440,14 @@ function emptyPrediction() {
   };
   return {
     model: { currentPatch: state.bootstrap?.dataset || {}, config: state.config },
-    draft: { allies: [], opponents: [], roleAssignmentsEvaluated: { allies: 0, opponents: 0 } },
+    draft: { allies: [], opponents: [], roleAssignmentsEvaluated: { allies: 0, opponents: 0 }, bans: [], replacing: null },
     prediction: { allyWinrate: 0.5, allyWinrateText: '50.00', opponentWinrate: 0.5, opponentWinrateText: '50.00', ally: { ...zero }, opponent: { ...zero } },
     breakdown: { allies: { rows: [], totals: { baseText: '50.00', matchupText: '50.00', duoText: '50.00', totalText: '50.00' } }, opponents: { rows: [], totals: { baseText: '50.00', matchupText: '50.00', duoText: '50.00', totalText: '50.00' } } },
     matchups: { results: [], sameRoleResults: [], totals: { all: { allyText: '50.00', opponentText: '50.00' }, sameRole: { allyText: '50.00', opponentText: '50.00' } } },
     duos: { allies: { results: [], totals: { winrateText: '50.00' } }, opponents: { results: [], totals: { winrateText: '50.00' } } },
     scaling: { allies: [], opponents: [] },
     suggestions: { allies: [], opponents: [] },
+    banSuggestions: { allies: [], opponents: [] },
     warnings: [],
   };
 }
@@ -1169,7 +1735,7 @@ function parseBoardPayload(payload) {
     }
     return [];
   };
-  return { allies: team(payload.allies), opponents: team(payload.opponents) };
+  return { allies: team(payload.allies), opponents: team(payload.opponents), bans: Array.isArray(payload.bans) ? payload.bans : [] };
 }
 
 function parseDraftText(text) {
@@ -1185,14 +1751,21 @@ function parseDraftText(text) {
     if (!champion) {
       throw new Error(`Unknown champion: ${value ?? '(missing)'}. Use a DDragon id, English name, Chinese name, or numeric key.`);
     }
-    return { champion, role: typeof entry === 'string' ? null : roleFromValue(entry?.role) };
+    const hoverValue = typeof entry === 'string' ? false : entry?.hover;
+    if (hoverValue !== undefined && typeof hoverValue !== 'boolean' && !(typeof hoverValue === 'string' && /^(true|false)$/i.test(hoverValue.trim()))) {
+      throw new Error(`Invalid hover flag for ${value ?? '(missing)'}. Use true or false.`);
+    }
+    const hover = hoverValue === true || (typeof hoverValue === 'string' && hoverValue.trim().toLowerCase() === 'true');
+    return { champion, role: typeof entry === 'string' ? null : roleFromValue(entry?.role), hover };
   };
   const allies = parsed.allies.map(resolve);
   const opponents = parsed.opponents.map(resolve);
+  const bans = parsed.bans.map((entry) => resolve(entry).champion);
   if (allies.length > 5 || opponents.length > 5) {
     throw new Error('Each team can have at most 5 picks.');
   }
-  return { payload, allies, opponents };
+  if (bans.length > 10) throw new Error('A draft can have at most 10 bans.');
+  return { payload, allies, opponents, bans };
 }
 
 function jsonMetricTile(label, winrate, text) {
@@ -1283,6 +1856,7 @@ async function jsonPredict() {
   payload.riskLevel = state.config.riskLevel;
   payload.ignoreChampionWinrates = state.config.ignoreChampionWinrates;
   payload.minGames = state.config.minGames;
+  payload.analyzeHovers = state.config.analyzeHovers;
   if (payload.includeTables === undefined && payload.config?.includeTables === undefined) payload.includeTables = false;
   if (payload.scaling === undefined && payload.config?.scaling === undefined) payload.scaling = false;
   persistJsonInput();
@@ -1346,14 +1920,22 @@ async function jsonCopy() {
 function applyPredictionToBoard(result) {
   state.allies = [null, null, null, null, null];
   state.opponents = [null, null, null, null, null];
-  result.draft.allies.forEach((entry, index) => { if (index < 5) state.allies[index] = { key: entry.championKey, id: entry.championId, name: entry.name, nameZh: entry.nameZh, role: entry.role }; });
-  result.draft.opponents.forEach((entry, index) => { if (index < 5) state.opponents[index] = { key: entry.championKey, id: entry.championId, name: entry.name, nameZh: entry.nameZh, role: entry.role }; });
+  result.draft.allies.forEach((entry, index) => { if (index < 5) state.allies[index] = { key: entry.championKey, id: entry.championId, name: entry.name, nameZh: entry.nameZh, role: entry.role, hover: Boolean(entry.hover) }; });
+  result.draft.opponents.forEach((entry, index) => { if (index < 5) state.opponents[index] = { key: entry.championKey, id: entry.championId, name: entry.name, nameZh: entry.nameZh, role: entry.role, hover: Boolean(entry.hover) }; });
+  state.bans = { allies: [null, null, null, null, null], opponents: [null, null, null, null, null] };
+  (result.draft.bans || []).slice(0, 10).forEach((entry, index) => {
+    const side = index < 5 ? 'allies' : 'opponents';
+    state.bans[side][index % 5] = { key: entry.championKey, name: entry.name, nameZh: entry.nameZh };
+  });
   state.prediction = result;
   state.suggestions = result.suggestions || { allies: [], opponents: [] };
+  state.banSuggestions = result.banSuggestions || { allies: [], opponents: [] };
   state.activePickBySide = { allies: state.allies.findIndex((p) => !p), opponents: state.opponents.findIndex((p) => !p) };
   if (state.activePickBySide.allies < 0) state.activePickBySide.allies = 0;
   if (state.activePickBySide.opponents < 0) state.activePickBySide.opponents = 0;
-  state.activePick = 0;
+  state.activePick = state.activePickBySide.allies;
+  const nextBanSide = nextEmptyIndex(state.bans.allies) !== null ? 'allies' : 'opponents';
+  setSelection('pick', nextEmptyIndex(state.allies) !== null ? 'allies' : (nextEmptyIndex(state.opponents) !== null ? 'opponents' : nextBanSide), nextEmptyIndex(state.allies) ?? nextEmptyIndex(state.opponents) ?? 0);
 }
 
 async function jsonToBoard() {
@@ -1367,12 +1949,15 @@ async function jsonToBoard() {
     return;
   }
   const request = {
-    allies: parsed.allies.map((e) => ({ champion: e.champion.key, ...(e.role == null ? {} : { role: e.role }) })),
-    opponents: parsed.opponents.map((e) => ({ champion: e.champion.key, ...(e.role == null ? {} : { role: e.role }) })),
+    allies: parsed.allies.map((e) => ({ champion: e.champion.key, ...(e.role == null ? {} : { role: e.role }), ...(e.hover ? { hover: true } : {}) })),
+    opponents: parsed.opponents.map((e) => ({ champion: e.champion.key, ...(e.role == null ? {} : { role: e.role }), ...(e.hover ? { hover: true } : {}) })),
+    bans: parsed.bans.map((champion) => champion.key),
     riskLevel: state.config.riskLevel,
     ignoreChampionWinrates: state.config.ignoreChampionWinrates,
     minGames: state.config.minGames,
+    analyzeHovers: state.config.analyzeHovers,
     suggestions: 1000,
+    banSuggestions: 1000,
   };
   const button = $('json-to-board');
   button.disabled = true;
@@ -1400,12 +1985,43 @@ function openSettings() {
   $('risk-select').value = state.config.riskLevel;
   $('min-games-select').value = String(state.config.minGames);
   $('ignore-base').checked = state.config.ignoreChampionWinrates;
+  $('favourites-top').checked = state.config.showFavouritesAtTop;
+  $('advanced-winrates').checked = state.config.showAdvancedWinrates;
+  $('analyze-hovers').checked = state.config.analyzeHovers;
+  $('ban-placement').value = state.config.banPlacement;
+  $('unowned-placement').value = state.config.unownedPlacement;
+  $('disable-lc').checked = state.config.disableLeagueClientIntegration;
+  renderSettingsControls();
   if (!dialog.open) dialog.showModal();
-  $('risk-select').focus();
+  document.querySelector('#risk-buttons button[data-risk="' + state.config.riskLevel + '"]')?.focus();
 }
 
 function closeSettings() {
   const dialog = $('settings-dialog');
+  if (dialog.open) dialog.close();
+}
+
+function renderSettingsControls() {
+  document.querySelectorAll('#risk-buttons [data-risk]').forEach((button) => {
+    const active = button.dataset.risk === state.config.riskLevel;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  document.querySelectorAll('#stats-site [data-stats-site]').forEach((button) => {
+    const active = button.dataset.statsSite === state.config.defaultStatsSite;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function openFaq() {
+  const dialog = $('faq-dialog');
+  if (!dialog.open) dialog.showModal();
+  $('faq-close').focus();
+}
+
+function closeFaq() {
+  const dialog = $('faq-dialog');
   if (dialog.open) dialog.close();
 }
 
@@ -1882,6 +2498,10 @@ function pmEntries(picks) {
   return new Set(roles).size === roles.length ? entries : entries.map(({ champion }) => ({ champion }));
 }
 
+function pmBans(bans) {
+  return (bans || []).filter((ban) => ban?.resolved && ban.championKey).slice(0, 5).map((ban) => ban.championKey);
+}
+
 async function loadMarketIntoBoard() {
   const pm = state.market;
   const lineup = pm.lineup;
@@ -1891,6 +2511,8 @@ async function loadMarketIntoBoard() {
   const opponentSide = allySide === 'home' ? 'away' : 'home';
   const allies = pmEntries(lineup[allySide]?.picks);
   const opponents = pmEntries(lineup[opponentSide]?.picks);
+  const allyBans = pmBans(lineup[allySide]?.bans);
+  const opponentBans = pmBans(lineup[opponentSide]?.bans);
   if (!allies.length && !opponents.length) {
     pm.actionError = 'This lineup has no champions that DraftGap can load.';
     renderMarketLineup();
@@ -1906,10 +2528,12 @@ async function loadMarketIntoBoard() {
       body: JSON.stringify({
         allies,
         opponents,
+        bans: [...allyBans, ...opponentBans],
         riskLevel: state.config.riskLevel,
         ignoreChampionWinrates: state.config.ignoreChampionWinrates,
         minGames: state.config.minGames,
         suggestions: 1000,
+        banSuggestions: 1000,
       }),
     });
     applyPredictionToBoard(result);
@@ -1943,11 +2567,8 @@ function initLightDismiss(dialog) {
 
 function wireEvents() {
   const switchSide = (side) => {
-    state.sideToggle = side;
-    state.activeSide = side;
-    renderSideToggle();
-    renderSidebars();
-    renderDraftTable();
+    setSelection(state.selection.type, side, state.selection.type === 'ban' ? nextEmptyIndex(state.bans[side]) ?? 0 : nextEmptyIndex(state[side]) ?? 0);
+    renderAll();
     announceDraftCount();
   };
   $('side-ally').addEventListener('click', () => switchSide('allies'));
@@ -1960,6 +2581,7 @@ function wireEvents() {
     state.roleFilter = state.roleFilter === role ? null : role;
     renderRoleFilter();
     renderDraftTable();
+    if (state.selection.type === 'ban') predictNow();
     announceDraftCount();
   });
   $('favorites-btn').addEventListener('click', () => {
@@ -2037,33 +2659,79 @@ function wireEvents() {
   $('json-to-board').addEventListener('click', jsonToBoard);
   $('settings-btn').addEventListener('click', openSettings);
   $('settings-close').addEventListener('click', closeSettings);
+  $('champion-dialog-close').addEventListener('click', closeChampionInfo);
+  $('champion-dialog-body').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-champion-action]');
+    if (!button) return;
+    const dialog = $('champion-dialog');
+    const key = dialog._championKey;
+    const role = dialog._championRole;
+    if (!key) return;
+    const action = button.dataset.championAction;
+    if (action === 'pick') {
+      closeChampionInfo();
+      assignChampion(key, role);
+    } else if (action === 'ban') {
+      closeChampionInfo();
+      const side = selectionTeam();
+      const index = nextEmptyIndex(state.bans[side]);
+      if (index !== null && !pickedKeys().has(key) && !bannedKeys().has(key)) {
+        state.bans[side][index] = { key, id: state.byKey.get(key)?.id, name: state.byKey.get(key)?.name, nameZh: state.byKey.get(key)?.nameZh };
+        selectNextAfterBan(side);
+        predictNow();
+        renderAll();
+      }
+    } else if (action === 'analysis') {
+      closeChampionInfo();
+      state.tab = 'analysis';
+      renderAll();
+    } else if (action === 'ownership') {
+      setChampionOwned(key, !isChampionOwned(key));
+      showChampionInfo(key, role, null, null);
+      renderDraftTable();
+    }
+  });
+  $('faq-close').addEventListener('click', closeFaq);
   $('settings-form').addEventListener('submit', (event) => event.preventDefault());
-  $('risk-select').addEventListener('change', (event) => { state.config.riskLevel = event.target.value; localStorage.setItem('draftgap.risk', state.config.riskLevel); predictNow(); });
+  $('risk-buttons').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-risk]');
+    if (!button) return;
+    state.config.riskLevel = button.dataset.risk;
+    $('risk-select').value = state.config.riskLevel;
+    localStorage.setItem('draftgap.risk', state.config.riskLevel);
+    renderSettingsControls();
+    predictNow();
+  });
+  $('risk-select').addEventListener('change', (event) => { state.config.riskLevel = event.target.value; localStorage.setItem('draftgap.risk', state.config.riskLevel); renderSettingsControls(); predictNow(); });
   $('min-games-select').addEventListener('change', (event) => { state.config.minGames = Number(event.target.value); localStorage.setItem('draftgap.minGames', String(state.config.minGames)); predictNow(); });
   $('ignore-base').addEventListener('change', (event) => { state.config.ignoreChampionWinrates = event.target.checked; localStorage.setItem('draftgap.ignoreBase', event.target.checked ? '1' : '0'); predictNow(); });
-  $('lang-btn').addEventListener('click', () => {
-    state.language = state.language === 'en' ? 'zh' : 'en';
-    localStorage.setItem('draftgap.language', state.language);
-    renderAll();
+  $('favourites-top').addEventListener('change', (event) => { state.config.showFavouritesAtTop = event.target.checked; localStorage.setItem('draftgap.favouritesTop', event.target.checked ? '1' : '0'); renderDraftTable(); });
+  $('advanced-winrates').addEventListener('change', (event) => { state.config.showAdvancedWinrates = event.target.checked; localStorage.setItem('draftgap.advancedWinrates', event.target.checked ? '1' : '0'); renderDraftTable(); });
+  $('analyze-hovers').addEventListener('change', (event) => { setAnalyzeHovers(event.target.checked); renderAll(); });
+  $('ban-placement').addEventListener('change', (event) => { state.config.banPlacement = event.target.value; localStorage.setItem('draftgap.banPlacement', state.config.banPlacement); renderDraftTable(); });
+  $('unowned-placement').addEventListener('change', (event) => { state.config.unownedPlacement = event.target.value; localStorage.setItem('draftgap.unownedPlacement', state.config.unownedPlacement); renderDraftTable(); });
+  $('disable-lc').addEventListener('change', (event) => { state.config.disableLeagueClientIntegration = event.target.checked; localStorage.setItem('draftgap.disableLeagueClientIntegration', event.target.checked ? '1' : '0'); if (event.target.checked) state.leagueClient = { connected: false, state: 'disabled', message: 'League Client integration disabled' }; renderHeader(); });
+  $('stats-site').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-stats-site]');
+    if (!button) return;
+    state.config.defaultStatsSite = button.dataset.statsSite;
+    localStorage.setItem('draftgap.statsSite', state.config.defaultStatsSite);
+    renderSettingsControls();
   });
+  $('analyze-hovers-btn').addEventListener('click', () => { setAnalyzeHovers(!state.config.analyzeHovers); renderAll(); });
+  $('lang-btn').addEventListener('click', (event) => openLanguageMenu(event.currentTarget));
   $('sync-btn').addEventListener('click', async () => {
-    const button = $('sync-btn');
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    button.textContent = 'Syncing…';
-    try {
-      await api('/api/refresh', { method: 'POST' });
-      toast('Checking DraftGap datasets…');
-      setTimeout(refreshHealth, 1200);
-    } catch (error) { toast(`${error.code || 'error'}: ${error.message}`); }
-    finally {
-      button.disabled = false;
-      button.removeAttribute('aria-busy');
-      button.textContent = 'Sync with league client';
-    }
+    await syncLeagueClient();
   });
   $('menu-btn').addEventListener('click', (event) => {
     openContextMenu(event.currentTarget, [
+      { label: 'Settings', action: openSettings },
+      { label: 'FAQ', action: openFaq },
+      { separator: true },
+      { label: 'Contact', href: 'mailto:vigovlugt+draftgap@gmail.com', target: '_blank', rel: 'noreferrer' },
+      { label: 'LeagueOfItems', href: 'https://leagueofitems.com', target: '_blank', rel: 'noreferrer' },
+      { label: 'Donate', href: 'https://www.buymeacoffee.com/vigovlugt', target: '_blank', rel: 'noreferrer' },
+      { separator: true },
       { label: 'LoL market lineups', action: openMarket },
       { label: 'Quick JSON', action: openJsonModal },
       { label: 'Refresh datasets', action: async () => { try { await api('/api/refresh', { method: 'POST' }); toast('Refreshing datasets…'); setTimeout(refreshHealth, 1200); } catch (error) { toast(error.message); } } },
@@ -2072,10 +2740,10 @@ function wireEvents() {
     ]);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeContextMenu();
+    if (event.key === 'Escape') { closeContextMenu(); closeChampionInfo(); }
     const editable = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
     if (!editable && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'j'
-      && !$('json-dialog').open && !$('settings-dialog').open && !$('market-dialog').open) {
+      && !$('json-dialog').open && !$('settings-dialog').open && !$('market-dialog').open && !$('faq-dialog').open && !$('champion-dialog').open) {
       closeContextMenu();
       openJsonModal();
     }
@@ -2112,12 +2780,20 @@ function init() {
   } catch {
     state.favorites = new Set();
   }
+  try {
+    const storedUnowned = JSON.parse(localStorage.getItem('draftgap.unownedOverrides') || '[]');
+    state.unownedOverrides = new Set(Array.isArray(storedUnowned) ? storedUnowned.map(String) : []);
+  } catch {
+    state.unownedOverrides = new Set();
+  }
   wireEvents();
   initToast();
   initTablist();
   initLightDismiss($('json-dialog'));
   initLightDismiss($('settings-dialog'));
+  initLightDismiss($('champion-dialog'));
   initLightDismiss($('market-dialog'));
+  initLightDismiss($('faq-dialog'));
   $('json-input').setAttribute('aria-invalid', 'false');
   renderHeader();
   loadBootstrap().catch((error) => toast(`Model unavailable: ${error.message}`));

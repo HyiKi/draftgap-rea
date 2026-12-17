@@ -6,6 +6,10 @@
 # upstream availability or on a particular match still being listed.
 set -euo pipefail
 
+if [[ "${1:-}" == "--screenshots" ]]; then
+  export E2E_DOCS=1
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ARTIFACTS="$ROOT/tests/e2e/artifacts"
 DATA_DIR="${DRAFTGAP_DATA_DIR:-$ROOT/data}"
@@ -353,7 +357,14 @@ page_assert "analysis matches the winning Game 3 lineup" <<'JS'
   for (const expected of ['DRAFT ANALYSIS', 'RENEKTON', 'PANTHEON', 'SYNDRA', 'TRISTANA', 'LULU', 'AMBESSA', 'KALISTA']) {
     if (!text.includes(expected)) throw new Error(`missing analysis text: ${expected}`);
   }
-  if (!/WINRATE\s+57\.79/.test(text)) throw new Error('expected the 57.79% winner-side winrate');
+  const ally = Number(document.querySelector('[team="ally"] a[href="#total-result"] span')?.innerText);
+  const opponent = Number(document.querySelector('[team="opponent"] a[href="#total-result"] span')?.innerText);
+  if (!Number.isFinite(ally) || !Number.isFinite(opponent)) {
+    throw new Error(`missing final winrates: ${ally} / ${opponent}`);
+  }
+  if (ally <= opponent || ally <= 50 || Math.abs(ally + opponent - 100) > 0.02) {
+    throw new Error(`winning lineup is not ahead: ${ally} / ${opponent}`);
+  }
   return 'analysis-ok';
 })()
 JS

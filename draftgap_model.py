@@ -77,12 +77,18 @@ RISK_PRIOR = {
 
 DATASET_BASE = "https://bucket.draftgap.com/datasets/v5"
 DATASET_NAMES = ("current-patch.json", "30-days.json")
-MODEL_BUNDLE = "https://draftgap.com/assets/index-DS2QEuLT.js"
+# The draft formulas were first reconstructed from index-DS2QEuLT.js
+# (2026-11-16). This bundle (DraftGap 3.3.2, observed 2026-12-13) has the same
+# draft model and adds ban suggestions, hover analysis, and client-side draft
+# controls mirrored by the local page.
+MODEL_BUNDLE = "https://draftgap.com/assets/index-Bf5xy_c7.js"
 MODEL_BUNDLE_SHA256 = (
-    "1ef2909b7cb59a7b2e1c9398b62902a31bc74b2a296686f92ff1a9a2679ca3a1"
+    "D92BBC0D67ECD7B60163E5DF3822C8A19F85A9CAF4C1CCE35D118F8A21CEB87A"
 )
 DEFAULT_MIN_GAMES = 1000  # weekly games, used only by suggestions
 DEFAULT_SUGGESTIONS = 0
+# A role only counts as a main ban threat above this expected winrate removal.
+BAN_MIN_ROLE_THREAT = 0.00005
 
 ZERO = (0.0, 0.0)
 
@@ -135,6 +141,9 @@ CONFIG_KEYS = (
     "ignoreChampionWinrates",
     "minGames",
     "suggestions",
+    "banSuggestions",
+    "banRole",
+    "analyzeHovers",
     "scaling",
     "includeTables",
     "priorGames",
@@ -418,11 +427,12 @@ class Dataset:
 
 
 class TeamEntry:
-    __slots__ = ("key", "role")
+    __slots__ = ("key", "role", "hover")
 
-    def __init__(self, key: str, role: int | None) -> None:
+    def __init__(self, key: str, role: int | None, hover: bool = False) -> None:
         self.key = key
         self.role = role
+        self.hover = hover
 
 
 class RoleAssignment:
@@ -484,6 +494,71 @@ def _parse_champion_value(value: Any) -> Any:
                 return value[field]
         raise InputError(f"team entry has no champion field: {value!r}")
     return value
+
+
+def ban_suggestions(
+    enemy_suggestions: Sequence[Mapping[str, Any]],
+    unavailable: set[str],
+    games: Callable[[str, int], float],
+    role: int | None = None,
+) -> list[dict[str, Any]]:
+    """Rank bans by the enemy winrate they remove (DraftGap getBanSuggestions).
+
+    ``enemy_suggestions`` are the enemy team's pick suggestions sorted by
+    winrate, and ``games(champion_key, role)`` returns current-patch games.
+    Within each open enemy role a candidate's pick probability is its share of
+    the games of the available candidates. Its threat is that probability
+    times its winrate above the role's expected winrate, and the ban score is
+    the sum of its positive threats. ``role`` limits the ranking to one role.
+    """
+    suggestions_by_role: dict[int, list[Mapping[str, Any]]] = {}
+    for suggestion in enemy_suggestions:
+        if suggestion["championKey"] in unavailable:
+            continue
+        if role is not None and suggestion["role"] != role:
+            continue
+        suggestions_by_role.setdefault(suggestion["role"], []).append(suggestion)
+
+    threats_by_champion: dict[str, list[dict[str, Any]]] = {}
+    for suggestion_role, suggestions in suggestions_by_role.items():
+        role_games = [
+            games(suggestion["championKey"], suggestion_role)
+            for suggestion in suggestions
+        ]
+        total_games = sum(role_games)
+        if total_games == 0:
+            continue
+        expected_winrate = sum(
+            champion_games / total_games * suggestion["winrate"]
+            for champion_games, suggestion in zip(role_games, suggestions)
+        )
+        for champion_games, suggestion in zip(role_games, suggestions):
+            probability = champion_games / total_games
+            delta = suggestion["winrate"] - expected_winrate
+            threats_by_champion.setdefault(suggestion["championKey"], []).append(
+                {
+                    "role": suggestion_role,
+                    "probability": probability,
+                    "delta": delta,
+                    "threat": probability * delta,
+                }
+            )
+
+    results: list[dict[str, Any]] = []
+    for champion_key, threats in threats_by_champion.items():
+        threats.sort(key=lambda threat: threat["threat"], reverse=True)
+        main_threats = [
+            threat for threat in threats if threat["threat"] >= BAN_MIN_ROLE_THREAT
+        ]
+        results.append(
+            {
+                "championKey": champion_key,
+                "score": sum(max(0.0, threat["threat"]) for threat in threats),
+                "threats": main_threats or threats[:1],
+            }
+        )
+    results.sort(key=lambda item: item["score"], reverse=True)
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -633,6 +708,7 @@ class DraftModel:
                 else None
             )
             role_from_item = None
+            hover = False
             champion_value = item
             if isinstance(item, Mapping):
                 for field in ("role", "position", "lane", "teamPosition"):
@@ -644,6 +720,19 @@ class DraftModel:
                 champion_value = _parse_champion_value(item)
                 while isinstance(champion_value, Mapping):
                     champion_value = _parse_champion_value(champion_value)
+                if "hover" in item:
+                    hover_value = item["hover"]
+                    if isinstance(hover_value, bool):
+                        hover = hover_value
+                    elif isinstance(hover_value, str) and hover_value.strip().lower() in (
+                        "true",
+                        "false",
+                    ):
+                        hover = hover_value.strip().lower() == "true"
+                    else:
+                        raise InputError(
+                            f"{side}[{index}].hover must be a boolean"
+                        )
             elif item is None or (isinstance(item, str) and not item.strip()):
                 raise InputError(f"{side}[{index}]: empty champion")
 
@@ -671,7 +760,7 @@ class DraftModel:
             seen_keys[key] = index
             if role is not None:
                 seen_roles[role] = self.champions[key].name
-            entries.append(TeamEntry(key, role))
+            entries.append(TeamEntry(key, role, hover))
 
         if len(entries) > 5:
             raise InputError(f"{side}: at most 5 champions are allowed")
@@ -1009,13 +1098,16 @@ class DraftModel:
         self,
         team_map: Mapping[int, str],
         enemy_map: Mapping[int, str],
+        banned_keys: set[str],
         prior: float,
         ignore_champion_winrates: bool,
         min_games: float,
-        limit: int,
     ) -> list[dict[str, Any]]:
-        if limit <= 0:
-            return []
+        """Every pick for ``team_map``, best team winrate first.
+
+        Banned champions stay in the list with ``banned`` set, like DraftGap,
+        which places them at the bottom of its table.
+        """
         available_roles = [role for role in ROLES if role not in team_map]
         unavailable = set(enemy_map.values()) | set(team_map.values())
         results: list[dict[str, Any]] = []
@@ -1050,13 +1142,69 @@ class DraftModel:
                         "winrate": cards["winrate"],
                         "winrateText": cards["winrateText"],
                         "totalRating": cards["totalRating"],
+                        "championWinrate": cards["championWinrate"],
                         "championWinrateText": cards["championWinrateText"],
+                        "matchupWinrate": cards["matchupWinrate"],
                         "matchupWinrateText": cards["matchupWinrateText"],
+                        "duoWinrate": cards["duoWinrate"],
                         "duoWinrateText": cards["duoWinrateText"],
+                        "banned": key in banned_keys,
                     }
                 )
         results.sort(key=lambda item: item["winrate"], reverse=True)
-        return results[:limit]
+        return results
+
+    def _ban_json(self, suggestion: Mapping[str, Any]) -> dict[str, Any]:
+        champion = self.champions[suggestion["championKey"]]
+        return {
+            "championKey": suggestion["championKey"],
+            "championId": champion.champion_id,
+            "name": champion.name,
+            "nameZh": champion.name_zh,
+            "score": suggestion["score"],
+            "threats": [
+                {
+                    "role": threat["role"],
+                    "roleName": ROLE_NAMES[threat["role"]],
+                    "roleNameZh": ROLE_NAMES_ZH[threat["role"]],
+                    "probability": threat["probability"],
+                    "delta": threat["delta"],
+                    "threat": threat["threat"],
+                }
+                for threat in suggestion["threats"]
+            ],
+        }
+
+    def _parse_replacing(
+        self,
+        payload: Mapping[str, Any],
+        teams: Mapping[str, list[TeamEntry]],
+    ) -> dict[str, Any] | None:
+        raw = payload.get("replacing")
+        if raw is None:
+            return None
+        if not isinstance(raw, Mapping):
+            raise InputError("replacing must be an object with team and champion")
+        team_value = raw.get("team")
+        side = next(
+            (name for name, aliases in TEAM_KEYS.items() if team_value in aliases),
+            None,
+        )
+        if side is None:
+            raise InputError("replacing.team must be allies or opponents")
+        if raw.get("champion") in (None, ""):
+            raise InputError("replacing.champion is required")
+        key = self.resolve_champion(_parse_champion_value(raw["champion"]))
+        champion = self.champions[key]
+        if key not in {entry.key for entry in teams[side]}:
+            raise InputError(f"replacing: {champion.name} is not in {side}")
+        return {
+            "team": side,
+            "championKey": key,
+            "championId": champion.champion_id,
+            "name": champion.name,
+            "nameZh": champion.name_zh,
+        }
 
     # -- public API --------------------------------------------------------
 
@@ -1070,11 +1218,22 @@ class DraftModel:
 
         allies = self.parse_team(payload, "allies", warnings)
         opponents = self.parse_team(payload, "opponents", warnings)
-        if not allies and not opponents:
+        # DraftGap can keep a champion in a hover state while the client is
+        # still deciding.  The live site's ``analyzeHovers`` switch controls
+        # whether those tentative champions participate in the calculation.
+        analysis_allies = [
+            entry for entry in allies if config["analyzeHovers"] or not entry.hover
+        ]
+        analysis_opponents = [
+            entry
+            for entry in opponents
+            if config["analyzeHovers"] or not entry.hover
+        ]
+        if not analysis_allies and not analysis_opponents:
             warnings.append("both teams are empty; the prediction is the 50% prior")
 
-        ally_keys = {entry.key for entry in allies}
-        opponent_keys = {entry.key for entry in opponents}
+        ally_keys = {entry.key for entry in analysis_allies}
+        opponent_keys = {entry.key for entry in analysis_opponents}
         overlap = ally_keys & opponent_keys
         if overlap:
             names = ", ".join(self.champions[key].name for key in sorted(overlap))
@@ -1087,8 +1246,13 @@ class DraftModel:
                 f"{self.champions[key].name} is both banned and in a team"
             )
 
-        ally_assignment = self.assign_roles(allies, "allies", warnings)
-        opponent_assignment = self.assign_roles(opponents, "opponents", warnings)
+        ally_assignment = self.assign_roles(analysis_allies, "allies", warnings)
+        opponent_assignment = self.assign_roles(
+            analysis_opponents, "opponents", warnings
+        )
+        replacing = self._parse_replacing(
+            payload, {"allies": allies, "opponents": opponents}
+        )
 
         ally_analysis = self._il(
             ally_assignment.team_map,
@@ -1112,27 +1276,62 @@ class DraftModel:
             opponent_analysis, opponent_assignment.team_map
         )
 
-        suggestions: dict[str, list[dict[str, Any]]] = {
+        # Suggestions for a filled slot that is being replaced leave its
+        # champion out of the team, as DraftGap does for a selected pick.
+        suggestion_maps = {
+            "allies": ally_assignment.team_map,
+            "opponents": opponent_assignment.team_map,
+        }
+        if replacing is not None:
+            side = replacing["team"]
+            remaining = [
+                entry
+                for entry in (
+                    analysis_allies if side == "allies" else analysis_opponents
+                )
+                if entry.key != replacing["championKey"]
+            ]
+            suggestion_maps[side] = self.assign_roles(
+                remaining, side, warnings
+            ).team_map
+
+        candidates: dict[str, list[dict[str, Any]]] = {
             "allies": [],
             "opponents": [],
         }
-        if config["suggestions"] > 0:
-            suggestions["allies"] = self._suggestions(
-                ally_assignment.team_map,
-                opponent_assignment.team_map,
-                config["priorGames"],
-                config["ignoreChampionWinrates"],
-                config["minGames"],
-                config["suggestions"],
-            )
-            suggestions["opponents"] = self._suggestions(
-                opponent_assignment.team_map,
-                ally_assignment.team_map,
-                config["priorGames"],
-                config["ignoreChampionWinrates"],
-                config["minGames"],
-                config["suggestions"],
-            )
+        if config["suggestions"] > 0 or config["banSuggestions"] > 0:
+            for side, other in (("allies", "opponents"), ("opponents", "allies")):
+                candidates[side] = self._suggestions(
+                    suggestion_maps[side],
+                    suggestion_maps[other],
+                    banned_keys,
+                    config["priorGames"],
+                    config["ignoreChampionWinrates"],
+                    config["minGames"],
+                )
+        suggestions = {
+            side: items[: config["suggestions"]] for side, items in candidates.items()
+        }
+
+        # A team bans against the other team's picks.
+        ban_results: dict[str, list[dict[str, Any]]] = {
+            "allies": [],
+            "opponents": [],
+        }
+        if config["banSuggestions"] > 0:
+            unavailable = banned_keys | ally_keys | opponent_keys
+
+            def current_games(key: str, role: int) -> float:
+                return self._team_stat(self.current, key, role)[0]
+
+            for side, other in (("allies", "opponents"), ("opponents", "allies")):
+                ranked = ban_suggestions(
+                    candidates[other], unavailable, current_games, config["banRole"]
+                )
+                ban_results[side] = [
+                    self._ban_json(item)
+                    for item in ranked[: config["banSuggestions"]]
+                ]
 
         result: dict[str, Any] = {
             "model": {
@@ -1155,8 +1354,11 @@ class DraftModel:
                     "riskLevel": config["riskLevel"],
                     "priorGames": config["priorGames"],
                     "ignoreChampionWinrates": config["ignoreChampionWinrates"],
+                    "analyzeHovers": config["analyzeHovers"],
                     "minGames": config["minGames"],
                     "suggestions": config["suggestions"],
+                    "banSuggestions": config["banSuggestions"],
+                    "banRole": config["banRole"],
                 },
             },
             "draft": {
@@ -1171,6 +1373,7 @@ class DraftModel:
                     "opponents": opponent_assignment.composition_count,
                 },
                 "bans": bans,
+                "replacing": replacing,
             },
             "prediction": {
                 "allyWinrate": ally_cards["winrate"],
@@ -1210,6 +1413,7 @@ class DraftModel:
                 else None
             ),
             "suggestions": suggestions,
+            "banSuggestions": ban_results,
             "warnings": _unique(warnings),
         }
 
@@ -1334,6 +1538,16 @@ class DraftModel:
             else:
                 raise InputError("ignoreChampionWinrates must be a boolean")
 
+        analyze_hovers = raw.get("analyzeHovers", True)
+        if not isinstance(analyze_hovers, bool):
+            if isinstance(analyze_hovers, str) and analyze_hovers.lower() in (
+                "true",
+                "false",
+            ):
+                analyze_hovers = analyze_hovers.lower() == "true"
+            else:
+                raise InputError("analyzeHovers must be a boolean")
+
         min_games = raw.get("minGames", DEFAULT_MIN_GAMES)
         if isinstance(min_games, bool) or not isinstance(min_games, (int, float)):
             raise InputError("minGames must be a number")
@@ -1341,12 +1555,9 @@ class DraftModel:
         if not math.isfinite(min_games) or min_games < 0:
             raise InputError("minGames must be a finite number >= 0")
 
-        suggestions = raw.get("suggestions", DEFAULT_SUGGESTIONS)
-        if isinstance(suggestions, bool) or not isinstance(suggestions, (int, float)):
-            raise InputError("suggestions must be an integer")
-        if int(suggestions) != suggestions or suggestions < 0:
-            raise InputError("suggestions must be a non-negative integer")
-        suggestions = min(int(suggestions), 1000)
+        suggestions = _parse_limit(raw, "suggestions", DEFAULT_SUGGESTIONS)
+        ban_suggestions_limit = _parse_limit(raw, "banSuggestions", 0)
+        ban_role = _parse_role(raw.get("banRole"), what="banRole")
 
         scaling = raw.get("scaling", True)
         if not isinstance(scaling, bool):
@@ -1371,8 +1582,11 @@ class DraftModel:
             "riskLevel": risk,
             "priorGames": prior,
             "ignoreChampionWinrates": ignore,
+            "analyzeHovers": analyze_hovers,
             "minGames": min_games,
             "suggestions": suggestions,
+            "banSuggestions": ban_suggestions_limit,
+            "banRole": ban_role,
             "scaling": scaling,
             "includeTables": include_tables,
         }
@@ -1511,8 +1725,17 @@ class DraftModel:
         output = []
         for entry in entries:
             champion = self.champions[entry.key]
-            role = role_by_key[entry.key]
+            role = role_by_key.get(entry.key, entry.role)
             row = rows_by_key.get(entry.key, {})
+            role_probabilities = assignment.role_probabilities.get(entry.key, {})
+            if role is None:
+                # A hover excluded by analyzeHovers=false is retained in the
+                # wire format so the caller can keep rendering the board.
+                role_name = None
+                role_name_zh = None
+            else:
+                role_name = ROLE_NAMES[role]
+                role_name_zh = ROLE_NAMES_ZH[role]
             output.append(
                 {
                     "championKey": entry.key,
@@ -1520,10 +1743,11 @@ class DraftModel:
                     "name": champion.name,
                     "nameZh": champion.name_zh,
                     "role": role,
-                    "roleName": ROLE_NAMES[role],
-                    "roleNameZh": ROLE_NAMES_ZH[role],
+                    "roleName": role_name,
+                    "roleNameZh": role_name_zh,
                     "roleInferred": entry.role is None,
                     "inputRole": entry.role,
+                    "hover": entry.hover,
                     "roleProbabilities": [
                         {
                             "role": probability_role,
@@ -1531,9 +1755,7 @@ class DraftModel:
                             "probability": probability,
                         }
                         for probability_role, probability in sorted(
-                            assignment.role_probabilities.get(
-                                entry.key, {}
-                            ).items()
+                            role_probabilities.items()
                         )
                     ],
                     "totalRating": row.get("totalRating"),
@@ -1650,8 +1872,20 @@ def _normalize_config_key(key: str) -> str:
         "min_games": "minGames",
         "prior_games": "priorGames",
         "include_tables": "includeTables",
+        "ban_suggestions": "banSuggestions",
+        "ban_role": "banRole",
+        "analyze_hovers": "analyzeHovers",
     }
     return mapping.get(key, key)
+
+
+def _parse_limit(raw: Mapping[str, Any], name: str, default: int) -> int:
+    value = raw.get(name, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise InputError(f"{name} must be an integer")
+    if not math.isfinite(value) or int(value) != value or value < 0:
+        raise InputError(f"{name} must be a non-negative integer")
+    return min(int(value), 1000)
 
 
 def _unique(values: Iterable[str]) -> list[str]:
@@ -3724,6 +3958,124 @@ def _print_pretty(result: Mapping[str, Any]) -> None:
             print(f"- {warning}")
 
 
+class _LeagueClientService:
+    """Optional read-only bridge to the local League Client API.
+
+    DraftGap's hosted page delegates this work to its desktop app.  The local
+    service can provide the same snapshot when the LCU lockfile is available,
+    while returning a disconnected state in a normal browser-only setup.
+    """
+
+    def __init__(self, *, timeout: float = 2.0) -> None:
+        self.timeout = max(0.2, float(timeout))
+
+    @staticmethod
+    def _lockfile_paths() -> list[str]:
+        candidates: list[str] = []
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        program_files = os.environ.get("PROGRAMFILES")
+        program_files_x86 = os.environ.get("PROGRAMFILES(X86)")
+        if local_app_data:
+            candidates.append(
+                os.path.join(
+                    local_app_data,
+                    "Riot Games",
+                    "League of Legends",
+                    "Config",
+                    "lockfile",
+                )
+            )
+        for root in (program_files, program_files_x86, r"C:\Riot Games"):
+            if root:
+                candidates.append(
+                    os.path.join(root, "Riot Games", "League of Legends", "lockfile")
+                )
+                candidates.append(os.path.join(root, "League of Legends", "lockfile"))
+        return list(dict.fromkeys(candidates))
+
+    def _lockfile(self) -> tuple[str, int, str] | None:
+        for path in self._lockfile_paths():
+            try:
+                with open(path, "r", encoding="utf-8") as handle:
+                    fields = handle.read().strip().split(":")
+            except OSError:
+                continue
+            if len(fields) < 5:
+                continue
+            try:
+                port = int(fields[2])
+            except ValueError:
+                continue
+            return fields[4], port, fields[3]
+        return None
+
+    def _request(self, port: int, password: str, endpoint: str) -> Any:
+        token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("ascii")
+        request = urllib.request.Request(
+            f"https://127.0.0.1:{port}{endpoint}",
+            headers={
+                "Authorization": f"Basic {token}",
+                "Accept": "application/json",
+                "User-Agent": "draftgap-local/1",
+            },
+        )
+        context = ssl._create_unverified_context()
+        with urllib.request.urlopen(
+            request, timeout=self.timeout, context=context
+        ) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def snapshot(self) -> dict[str, Any]:
+        lockfile = self._lockfile()
+        if lockfile is None:
+            return {
+                "connected": False,
+                "state": "not_connected",
+                "message": "League Client lockfile was not found",
+                "session": None,
+                "currentSummoner": None,
+                "ownedChampionIds": [],
+            }
+        _protocol, port, password = lockfile
+        try:
+            summoner = self._request(port, password, "/lol/summoner/v1/current-summoner")
+        except Exception as error:
+            return {
+                "connected": False,
+                "state": "not_connected",
+                "message": f"League Client is not reachable: {type(error).__name__}",
+                "session": None,
+                "currentSummoner": None,
+                "ownedChampionIds": [],
+            }
+        try:
+            session = self._request(port, password, "/lol/champ-select/v1/session")
+        except urllib.error.HTTPError as error:
+            session = None if error.code == 404 else None
+        except Exception:
+            session = None
+        try:
+            owned = self._request(
+                port, password, "/lol-champions/v1/owned-champions-minimal"
+            )
+        except Exception:
+            owned = []
+        owned_ids = []
+        if isinstance(owned, list):
+            for item in owned:
+                value = item.get("id") if isinstance(item, Mapping) else item
+                if isinstance(value, (int, str)) and str(value).isdigit():
+                    owned_ids.append(int(value))
+        return {
+            "connected": True,
+            "state": "champ_select" if isinstance(session, Mapping) else "connected",
+            "message": "League Client connected",
+            "session": session if isinstance(session, Mapping) else None,
+            "currentSummoner": summoner if isinstance(summoner, Mapping) else None,
+            "ownedChampionIds": sorted(set(owned_ids)),
+        }
+
+
 def _serve(args: argparse.Namespace, model: DraftModel) -> None:
     host = args.host
     port = args.port
@@ -3768,6 +4120,7 @@ def _serve(args: argparse.Namespace, model: DraftModel) -> None:
         proxy=upstream_proxy,
         timeout=args.market_timeout,
     )
+    league_client_service = _LeagueClientService()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "DraftGapModel/1"
@@ -3942,6 +4295,9 @@ def _serve(args: argparse.Namespace, model: DraftModel) -> None:
                 return
             if self.path == "/api/bootstrap":
                 self._json(200, store.ui_payload())
+                return
+            if self.path == "/api/league-client":
+                self._json(200, league_client_service.snapshot())
                 return
             if self.path == "/predict":
                 self._error(

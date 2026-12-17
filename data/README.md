@@ -7,8 +7,9 @@
 
 They are downloaded automatically on first use (`--refresh` forces a fresh
 copy) and are intentionally gitignored because of their size and because they
-are generated data. The files present after the initial setup are the snapshots
-observed on 2026-11-15 (dataset `16.22.1`, 173 champions).
+are generated data. The local snapshots observed on 2026-12-15 use current
+patch `16.24.1` and contain 173 champions. Dataset dates change as the upstream
+service refreshes.
 
 `remote-meta.json` stores the ETag/Last-Modified values used by the server's
 conditional refresh; it is generated and gitignored too. The service checks the

@@ -145,6 +145,16 @@ class ServerContractTests(unittest.TestCase):
         self.assertEqual(health["currentPatchDate"], self.dataset_date)
         self.assertIn("refreshIntervalSeconds", health)
 
+    def test_league_client_endpoint_contract(self) -> None:
+        status, headers, raw = self.request("GET", "/api/league-client")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["content-type"], "application/json; charset=utf-8")
+        snapshot = json.loads(raw)
+        self.assertIn(snapshot["connected"], (True, False))
+        self.assertIn("state", snapshot)
+        self.assertIn("message", snapshot)
+        self.assertIsInstance(snapshot.get("ownedChampionIds"), list)
+
     def test_static_page_and_bootstrap(self) -> None:
         status, headers, raw = self.request("GET", "/")
         self.assertEqual(status, 200)

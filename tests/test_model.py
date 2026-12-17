@@ -191,6 +191,37 @@ class ModelTests(unittest.TestCase):
             self.baseline["prediction"]["allyWinrateText"],
         )
 
+    def test_hover_champions_can_be_excluded_without_losing_board_state(self) -> None:
+        base = {
+            "allies": [{"champion": "Viego", "role": "jungle"}],
+            "opponents": [{"champion": "Camille", "role": "top"}],
+        }
+        with_hover = [
+            {"champion": "Maokai", "role": "top", "hover": True},
+            *base["allies"],
+        ]
+        excluded = self.model.analyze(
+            {**base, "allies": with_hover, "analyzeHovers": False}
+        )
+        without_hover = self.model.analyze(base)
+
+        self.assertEqual(
+            excluded["prediction"]["allyWinrateText"],
+            without_hover["prediction"]["allyWinrateText"],
+        )
+        self.assertEqual(
+            excluded["prediction"]["opponentWinrateText"],
+            without_hover["prediction"]["opponentWinrateText"],
+        )
+        self.assertTrue(excluded["draft"]["allies"][0]["hover"])
+        self.assertEqual(excluded["draft"]["allies"][0]["roleName"], "Top")
+
+        included = self.model.analyze(
+            {**base, "allies": with_hover, "analyzeHovers": True}
+        )
+        self.assertTrue(included["model"]["config"]["analyzeHovers"])
+        self.assertEqual(included["draft"]["allies"][0]["roleName"], "Top")
+
     def test_risk_level_and_prior_override(self) -> None:
         very_high = self.model.analyze({**FULL_DRAFT, "riskLevel": "very-high"})
         self.assertEqual(very_high["model"]["config"]["priorGames"], 250)
@@ -260,6 +291,145 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(dgm.percent_text(0.53485), "53.49")
         self.assertEqual(dgm.percent_text(0.53484), "53.48")
         self.assertEqual(dgm.percent_text(float("nan")), "NaN")
+
+    def test_ban_suggestions_against_open_enemy_roles(self) -> None:
+        payload = {
+            "allies": {"middle": "Karthus"},
+            "opponents": {"top": "Camille", "jungle": "Lee Sin"},
+            "bans": ["Thresh"],
+            "suggestions": 1000,
+            "banSuggestions": 1000,
+        }
+        result = self.model.analyze(payload)
+        bans = result["banSuggestions"]["allies"]
+        self.assertGreater(len(bans), 10)
+        unavailable = {"412", "30", "164", "64"}  # Thresh, Karthus, Camille, Lee Sin
+        self.assertFalse(unavailable & {item["championKey"] for item in bans})
+        scores = [item["score"] for item in bans]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        for item in bans:
+            self.assertTrue(item["threats"])
+            # The opponent already has a top laner and a jungler.
+            self.assertTrue(all(threat["role"] in (2, 3, 4) for threat in item["threats"]))
+        # Banned champions stay in the pick suggestions, flagged.
+        thresh = [item for item in result["suggestions"]["allies"] if item["championKey"] == "412"]
+        self.assertTrue(thresh)
+        self.assertTrue(all(item["banned"] for item in thresh))
+
+        support_only = self.model.analyze({**payload, "banRole": "support"})
+        support_bans = support_only["banSuggestions"]["allies"]
+        self.assertTrue(support_bans)
+        self.assertTrue(
+            all([threat["role"] for threat in item["threats"]] == [4] for item in support_bans)
+        )
+        self.assertEqual(support_only["model"]["config"]["banRole"], 4)
+        with self.assertRaises(dgm.InputError):
+            self.model.analyze({**payload, "banRole": "roam"})
+
+    def test_replacing_leaves_the_selected_champion_out_of_suggestions(self) -> None:
+        payload = {
+            "allies": {"middle": "Karthus", "jungle": "Viego"},
+            "opponents": {"top": "Camille"},
+            "suggestions": 1000,
+        }
+        plain = self.model.analyze(payload)
+        self.assertNotIn(2, {item["role"] for item in plain["suggestions"]["allies"]})
+
+        result = self.model.analyze(
+            {**payload, "replacing": {"team": "allies", "champion": "Karthus"}}
+        )
+        self.assertEqual(result["draft"]["replacing"]["championKey"], "30")
+        self.assertEqual(
+            result["prediction"]["allyWinrate"], plain["prediction"]["allyWinrate"]
+        )
+        karthus_mid = next(
+            item
+            for item in result["suggestions"]["allies"]
+            if item["championKey"] == "30" and item["role"] == 2
+        )
+        # Re-picking the replaced champion reproduces the current draft.
+        self.assertAlmostEqual(
+            karthus_mid["winrate"], plain["prediction"]["allyWinrate"], places=12
+        )
+
+        for replacing in (
+            {"team": "allies", "champion": "Camille"},
+            {"team": "nobody", "champion": "Karthus"},
+            {"team": "allies"},
+            "Karthus",
+        ):
+            with self.subTest(replacing=replacing):
+                with self.assertRaises(dgm.InputError):
+                    self.model.analyze({**payload, "replacing": replacing})
+
+
+def _ban(champion_key: str, role: int, winrate: float) -> dict:
+    return {"championKey": champion_key, "role": role, "winrate": winrate}
+
+
+class BanSuggestionTests(unittest.TestCase):
+    """Ports of DraftGap's packages/core/src/draft/bans.test.ts."""
+
+    @staticmethod
+    def rank(games_by_champion, suggestions, unavailable=(), role=None):
+        def games(champion_key: str, champion_role: int) -> float:
+            return games_by_champion.get(champion_key, {}).get(champion_role, 0)
+
+        return dgm.ban_suggestions(suggestions, set(unavailable), games, role)
+
+    def test_weighs_winrate_delta_by_pickrate(self) -> None:
+        first, second = self.rank(
+            {"a": {2: 750}, "b": {2: 250}},
+            [_ban("a", 2, 0.52), _ban("b", 2, 0.48)],
+        )
+        self.assertAlmostEqual(first["threats"][0]["probability"], 0.75)
+        self.assertAlmostEqual(first["threats"][0]["delta"], 0.01)
+        self.assertAlmostEqual(first["score"], 0.75 * 0.01)
+        self.assertAlmostEqual(second["threats"][0]["threat"], 0.25 * -0.03)
+        self.assertEqual(second["score"], 0)
+
+    def test_renormalizes_probabilities_without_unavailable_champions(self) -> None:
+        bans = self.rank(
+            {"a": {0: 500}, "b": {0: 500}},
+            [_ban("a", 0, 0.55), _ban("b", 0, 0.5)],
+            unavailable=["a"],
+        )
+        self.assertEqual([item["championKey"] for item in bans], ["b"])
+        self.assertAlmostEqual(bans[0]["threats"][0]["probability"], 1)
+
+    def test_only_lists_roles_with_a_meaningful_threat_but_scores_all(self) -> None:
+        flex = self.rank(
+            {"flex": {2: 1000, 0: 1}, "mid": {2: 1000}, "top": {0: 1000}},
+            [
+                _ban("flex", 2, 0.55),
+                _ban("mid", 2, 0.5),
+                _ban("flex", 0, 0.52),
+                _ban("top", 0, 0.5),
+            ],
+        )[0]
+        self.assertEqual([threat["role"] for threat in flex["threats"]], [2])
+        self.assertGreater(flex["score"], flex["threats"][0]["threat"])
+
+    def test_ranks_strong_popular_champions_over_strong_rare_champions(self) -> None:
+        games = {"popular": {2: 1000}, "pocket": {2: 20}, "counter": {2: 500}, "filler": {2: 1000}}
+        bans = self.rank(
+            games,
+            [_ban("popular", 2, 0.53), _ban("pocket", 2, 0.56), _ban("filler", 2, 0.49)],
+        )
+        self.assertEqual(bans[0]["championKey"], "popular")
+        bans = self.rank(
+            games,
+            [_ban("popular", 2, 0.5), _ban("counter", 2, 0.58), _ban("filler", 2, 0.49)],
+        )
+        self.assertEqual(bans[0]["championKey"], "counter")
+
+    def test_filters_by_role(self) -> None:
+        bans = self.rank(
+            {"top": {0: 1000}, "mid": {2: 1000}, "mid2": {2: 1000}},
+            [_ban("top", 0, 0.6), _ban("mid", 2, 0.52), _ban("mid2", 2, 0.5)],
+            role=2,
+        )
+        self.assertEqual([item["championKey"] for item in bans], ["mid", "mid2"])
 
 
 if __name__ == "__main__":

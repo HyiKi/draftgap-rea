@@ -2,13 +2,15 @@
 
 [English](README.md) · **简体中文**
 
-这是对 [draftgap.com](https://draftgap.com/) 前端阵容胜率模型的独立复现。零运行时第三方依赖，支持：
+这是对 [draftgap.com](https://draftgap.com/) 前端阵容胜率模型的独立复现。Python 服务只使用标准库，浏览器 E2E 通过 [agent-browser](https://github.com/vercel-labs/agent-browser) 提供：
 
 - **Python 库**：`model.analyze(payload)` 直接返回结构化结果。
 - **命令行**：读取 JSON 阵容，输出 JSON 或人类可读报告。
-- **本地 HTTP 服务 + 1:1 DraftGap 页面**：使用原站 CSS、字体、布局和交互（双方侧栏、Draft / Draft Analysis、候选表、对位/协同明细、时间曲线）；顶部 **Quick JSON** 按钮是额外扩展，可直接粘贴阵容 JSON 预测或载入棋盘。
+- **本地 HTTP 服务 + 1:1 DraftGap 页面**：使用原站 CSS、字体、布局和交互（双方侧栏、Draft / Draft Analysis、候选表、对位/协同明细、时间曲线），并跟进上游当前阵容交互，包含每队 5 个 ban 槽位、ban 建议、替换 pick、右键菜单、高级胜率列、统计站链接和移动端队伍条。顶部 **Quick JSON** 按钮是额外扩展，可直接粘贴阵容 JSON 预测或载入棋盘。
 - **LoL market 阵容导入**：顶部 **Market** 按钮列出 LoL 比赛，展开 Game 1/2/3…，选中后展示双方英雄与禁用，并可一键载入棋盘预测。
-- **实时数据**：启动时及每 5 分钟按 ETag/Last-Modified 检查上游数据集，变化时热替换模型；也可点页面上的 Sync 按钮或 `POST /api/refresh` 手动检查。
+- **实时数据**：启动时及每 5 分钟按 ETag/Last-Modified 检查上游数据集，变化时热替换模型；也可使用菜单中的 **Refresh datasets** 或 `POST /api/refresh` 手动检查。
+- **可选 League Client 桥接**：只读的 `GET /api/league-client` 会在 League Client 可用时读取本地 LCU lockfile。**Sync with league client** 会导入 Champion Select 的 picks、bans、悬停选择和拥有英雄 id，不会写回客户端。
+- **当前网页导航**：顶部包含 English / Simplified Chinese 英雄名称选择、Settings、FAQ、Contact、LeagueOfItems 和 Donate。
 - **实时集成**：外部 API 拿到双方阵容后，进程内调用约 **2 ms**（5v5，不含建议）；带完整候选表约 **27–40 ms**。
 
 ![DraftGap 主界面](docs/images/01-draft-board.png)
@@ -49,6 +51,8 @@ Support    Thresh             51.14    50.19   50.40   51.73
 ...
 ```
 
+上面的数字来自 16.22.1 保真校验快照，只作为固定示例。服务首次运行会下载当前 v5 数据集，补丁日期和百分比会随上游刷新而变化。
+
 1:1 页面：
 
 ```bash
@@ -60,6 +64,8 @@ python3 draftgap_model.py --serve
 
 - 顶部 **Quick JSON**：粘贴 `examples/draft.json` 后可以只预测、格式化、复制结果或载入棋盘。
 - 顶部 **Market**：选择 LoL 比赛和 Game 后，从 market 实时数据或 Leaguepedia 归档取得双方阵容，并一键载入棋盘（见 7.4）。
+
+顶部的 **Sync with league client** 会在 League Client 运行时导入本地 Champion Select 会话。位置过滤旁的眼睛按钮可以切换悬停分析。
 
 弹窗使用原生 `<dialog>`，支持 `Esc`/点击遮罩关闭、`⌘`/`Ctrl` + `Enter` 预测、输入校验与屏幕阅读器播报；Quick JSON 结果按队伍展示四个指标、胜率偏差条和逐英雄贡献表。也可以直接调用 API：
 
@@ -75,11 +81,36 @@ curl -s -X POST http://127.0.0.1:8765/predict \
 python3 draftgap_model.py --info                    # 数据版本、发布日期、风险先验
 python3 draftgap_model.py --download                # 只下载缺失数据集
 python3 draftgap_model.py --refresh --draft examples/draft.json   # 强制刷新数据
-python3 validate_fidelity.py                        # 与页面抓取值逐项比对
+python3 validate_fidelity.py                        # 与固定页面基线逐项比对
 python3 -m unittest discover -s tests -v            # Python 行为测试
 ```
 
-### 1.1 Docker 启动
+### 1.2 使用 agent-browser 的浏览器 E2E
+
+浏览器级冒烟测试使用 [agent-browser](https://github.com/vercel-labs/agent-browser)，入口是 `tests/e2e/run.sh`。测试启动真实的本地服务，保留真实的 `POST /predict`，只把 market 路由替换为固定 fixture，然后走完比赛列表、Game、阵容和 Draft Analysis。需要 Node.js 24+、npm 和 Bash。Windows 可以使用 Git Bash 或 WSL。
+
+```bash
+npm install
+npx agent-browser install
+npm run test:e2e
+```
+
+如果托管 Chrome 下载不可用，可以在 Bash 中把 agent-browser 指向已经安装的 Chrome：
+
+```bash
+export AGENT_BROWSER_EXECUTABLE_PATH="/c/Program Files/Google/Chrome/Application/chrome.exe"
+npm run test:e2e
+```
+
+重新生成 `docs/images/` 下的三张使用手册截图：
+
+```bash
+npm run screenshots
+```
+
+测试产生的临时日志和截图位于 `tests/e2e/artifacts/`。每次页面跳转后都会使用新的 CSS 和文本定位，不会保留失效的元素引用。
+
+### 1.3 Docker 启动
 
 构建镜像：
 
@@ -105,7 +136,7 @@ docker run --rm -p 8765:8765 -v draftgap-data:/app/data draftgap-rea \
 
 Linux 上如果不能解析 `host.docker.internal`，加 `--add-host=host.docker.internal:host-gateway`，并让代理监听 Docker 网桥可达的地址（不要只监听 `127.0.0.1`）。该代理用于数据集刷新和 market 请求；命名卷会保留已下载的数据集。
 
-### 1.2 图文使用手册
+### 1.4 图文使用手册
 
 #### 1. 启动页面
 
@@ -125,7 +156,7 @@ python3 draftgap_model.py --serve
 2. 选择比赛后，右侧只列出实际开打的 **Game 1/2/3…**。例如 BO5 以 0–3 结束时不会列出 Game 4；“Game 5 时长”之类的道具盘口也不会被误当成比赛。
 3. 点击某一局，显示双方英雄、选手、位置、禁用、数据来源和覆盖率。
 
-本示例使用 Top Esports vs Bilibili Gaming 的第 3 局：Top Esports 赢下了这一局，模型给这套获胜阵容 **57.79%** 的胜率。
+本示例使用 Top Esports vs Bilibili Gaming 的第 3 局，Top Esports 赢下了这一局。页面会按当前加载的数据集重新计算获胜阵容，E2E 会检查己方胜率高于 50%。
 
 ![market 比赛与 Game 3 阵容](docs/images/02-market-lineup.png)
 
@@ -142,6 +173,10 @@ python3 draftgap_model.py --serve
 #### 4. 快速 JSON 预测
 
 顶部 **Quick JSON** 可粘贴 `examples/draft.json`，然后预测、格式化、复制结果或载入棋盘。快捷键为 `⌘`/`Ctrl` + `Enter`，`Esc` 关闭。
+
+阵容棋盘跟进了当前上游交互。每队有 5 个 ban 槽位，点击 ban 建议后会填入当前槽位并自动选择下一个槽位；点击已填 ban 会解除 ban 并选中 pick 槽位。选中已有 pick 后再点击候选英雄会通过 `replacing` 原地替换。右键英雄行、pick、ban 或队伍标题，可使用 pick、ban、收藏、统计站、预览和重置等操作。**Settings** 可控制高级组件列、最低样本量、风险、位置过滤，以及被 ban 行显示在底部、原位置或隐藏。窄屏下两侧队伍条保留在候选表上方，候选表仍可直接使用。
+
+位置过滤旁的眼睛按钮可以切换 **Analyze hovered champions in the draft**。悬停 pick 会保留在棋盘和 API 返回值中；`analyzeHovers: false` 时，它不会参与胜率、位置分配、对位、协同和候选计算。**Sync with league client** 只读本地 LCU lockfile，Champion Select 打开时会导入 picks、bans、悬停选择和拥有英雄。Settings 可以关闭该桥接，League Client 不可用时页面仍可正常使用。
 
 > market 数据来源按优先级选择：进行中的比赛优先使用 market live feed；已结束且 market 不再提供 draft 的比赛回退到 Leaguepedia 公开归档。UI 会明确标注来源，不会把归档数据标成实时数据。
 
@@ -205,6 +240,8 @@ python3 draftgap_model.py --serve
 
 **省略位置时**，模型会按每个英雄在各位置的样本量枚举所有可行分配，取总权重最大的组合（与页面 `WS`/`Vp` 的逻辑一致）。返回结果中的 `roleInferred` 标记该位置是推断的。
 
+玩家预选英雄时，队伍条目可以带上 `hover: true`。该条目会保留在 `draft.allies` 或 `draft.opponents` 中并继续显示在棋盘上。将 `analyzeHovers` 设为 `false` 后，悬停条目不会参与胜率、位置分配、对位、协同和候选计算。
+
 ### 2.3 配置项
 
 可放在顶层或 `config` 对象中；顶层优先。
@@ -214,16 +251,32 @@ python3 draftgap_model.py --serve
 | `riskLevel` | `"medium"` | `very-low` / `low` / `medium` / `high` / `very-high`，对应先验 3000/2000/1000/500/250 局 |
 | `priorGames` | — | 扩展项：直接覆盖先验局数（>0） |
 | `ignoreChampionWinrates` | `false` | 与页面同一开关：把双方基础英雄胜率项归零 |
+| `analyzeHovers` | `true` | 是否把 `hover: true` 的条目纳入胜率、位置分配和候选计算 |
 | `suggestions` | `0` | 返回每侧前 N 个候选英雄（0–1000）；只有存在空位置时才有结果 |
+| `banSuggestions` | `0` | 返回每侧前 N 个 ban 候选（0–1000）；按预计移除的胜率排序 |
+| `banRole` | — | 将 ban 候选限制到一个位置；接受与队伍英雄相同的位置别名 |
 | `minGames` | `1000` | 候选英雄的最低**周样本量**（30 天样本 ÷ 30 × 7） |
 | `scaling` | `true` | 是否计算时间曲线 |
 | `includeTables` | `true` | 是否返回 25 组对位与协同明细；为 `false` 时省略 `matchups` / `duos` 键 |
 
-`bans` 可选，只做标注：
+`bans` 可选。ban 会进入阵容元数据并影响候选可用性，但预测分数本身仍只计算 pick：
 
 ```json
 { "bans": ["Yuumi", "Smolder"] }
 ```
+
+当前页面还可以请求 ban 候选，并在选择替换英雄时临时移除一个已选 pick：
+
+```json
+{
+  "bans": ["Yuumi", "Smolder"],
+  "banSuggestions": 10,
+  "banRole": "support",
+  "replacing": { "team": "allies", "champion": "Maokai" }
+}
+```
+
+`banSuggestions` 是每侧的数量上限，范围为 `0` 到 `1000`。`banRole` 可选，使用与队伍位置相同的别名。`replacing` 指向一名已经在队伍中的英雄，只影响候选生成，并在 `draft.replacing` 返回；完成替换前，主预测仍保留该英雄。
 
 ---
 
@@ -236,7 +289,7 @@ python3 draftgap_model.py --serve
   "model": {
     "currentPatch": { "version": "16.22.1", "date": "...", "champions": 173 },
     "thirtyDay": { "version": "30", "date": "..." },
-    "config": { "riskLevel": "medium", "priorGames": 1000, "minGames": 1000 }
+    "config": { "riskLevel": "medium", "priorGames": 1000, "ignoreChampionWinrates": false, "analyzeHovers": true, "minGames": 1000, "suggestions": 10, "banSuggestions": 10, "banRole": null }
   },
   "draft": {
     "allies": [
@@ -249,7 +302,8 @@ python3 draftgap_model.py --serve
     ],
     "opponents": [],
     "roleAssignmentsEvaluated": { "allies": 1, "opponents": 1 },
-    "bans": []
+    "bans": [],
+    "replacing": null
   },
   "prediction": {
     "allyWinrate": 0.5858,
@@ -312,7 +366,16 @@ python3 draftgap_model.py --serve
   },
   "suggestions": {
     "allies": [
-      { "name": "Zilean", "role": 0, "roleName": "Top", "winrateText": "54.46" }
+      { "name": "Zilean", "role": 0, "roleName": "Top", "winrateText": "54.46", "banned": false }
+    ],
+    "opponents": []
+  },
+  "banSuggestions": {
+    "allies": [
+      {
+        "championKey": "235", "name": "Senna", "score": 0.00061,
+        "threats": [{ "role": 4, "roleName": "Support", "probability": 0.03, "delta": 0.02, "threat": 0.00061 }]
+      }
     ],
     "opponents": []
   },
@@ -329,7 +392,12 @@ python3 draftgap_model.py --serve
 - 对位表有两个总计：`all` 是 25 组全部对位（对应“MATCHUPS”卡片 52.27），`sameRole` 是 5 组同位置对位（对应 HEAD 2 HEAD 表脚 49.12）。
 - `roleProbabilities` 是该英雄在各位置的归一化分配概率；显式位置恒为 `1.0`，未指定位置时会分散到多个位置（页面 `Td` 的同一语义）。
 - `roleAssignmentsEvaluated` 是每侧枚举出的可行位置分配数量：位置全部显式（或每个英雄只有一个可行位置）时为 `1`，可用来判断位置推断是否产生了并列方案。
+- `draft.allies` 和 `draft.opponents` 会保留每个条目的 `hover` 标记。`analyzeHovers` 为 `false` 时，被排除的悬停条目仍会出现在响应中，但没有计算后的位置或评分字段。
 - `scaling` 为 `false` 时该键为 `null`；`includeTables` 为 `false` 时 `matchups` / `duos` 键直接省略。
+- `banSuggestions` 返回每侧排序后的 ban 候选。每个 `score` 是 ban 该英雄预计移除的胜率，`threats` 记录贡献该分数的敌方位置；`banRole` 可限制到一个位置。
+- `suggestions[].banned` 会让已 ban 英雄继续出现在 pick 表中。页面会按本地 ban placement 设置将其变暗、移到底部或隐藏。
+- `draft.bans` 包含规范化的 ban 条目。ban 会从 ban 候选中排除，并在 pick 候选中标记，但不会给队伍胜率增加单独的 ban 项。
+- 除非当前正替换已选 pick，否则 `draft.replacing` 为 `null`。替换请求会将该英雄从临时候选队伍中移除，与当前上游选择流程一致。
 - 对位/协同条目里的 `games` 是聚合样本量，用于判断小样本；它不等于原始对局数（数据集中的 `wins` 可以是小数）。
 - `warnings` 会列出位置推断并列、无样本对、被 ban 又在阵容中等情况。
 
@@ -447,7 +515,13 @@ r_t  = L( (bucket.wins + n*base) / (bucket.games + n) ) - L(base)
 
 把该英雄临时放入空位置，重新跑完整模型，按最终胜率降序返回。双方都满 5 人时没有候选。
 
-### 4.10 先验表
+### 4.10 Ban 候选
+
+当前 DraftGap bundle 从另一方的 pick 候选生成 ban 候选。对每个开放的敌方位置，候选的概率是它在该位置当前版本样本中占所有可用候选样本的比例；威胁值是该概率乘以候选胜率高于该位置预期胜率的部分。各位置的正威胁相加得到 `score`，再按分数排序。
+
+已选英雄和已经 ban 的英雄不可用。`banRole` 会把计算限制在一个位置。API 在 `banSuggestions[].threats` 中返回参与计算的概率、胜率差和威胁值，页面则显示位置图标、pick 率、胜率和 ban value。
+
+### 4.11 先验表
 
 | 风险等级 | 先验伪局数 |
 |---|---:|
@@ -456,8 +530,6 @@ r_t  = L( (bucket.wins + n*base) / (bucket.games + n) ) - L(base)
 | medium（默认） | 1000 |
 | high | 500 |
 | very-high | 250 |
-
-Builds（beta）模型使用另一张表（3000/2000/1000/750/500），但那是 Lolalytics 出装模型，不参与阵容胜率。
 
 ---
 
@@ -473,6 +545,11 @@ DraftGap v5：
   - 173 位英雄；含完整的 `matchup`（5 个敌方位置 × ~172 英雄）和 `synergy`（4 个友方位置 × ~172 英雄）
 
 上游通常每天更新一次数据（即使 `version` 仍为 `16.22.1`，JSON 中的 `date` 会变化）。服务启动时通过 `HEAD` 比较 ETag/Last-Modified；默认每 300 秒检查一次，变化时下载、校验、重新加载并热替换模型，不中断请求。`data/remote-meta.json` 保存最近一次校验的 ETag 元数据。
+
+本次工作区在 2026-12-15 刷新了相同端点，观测到 current-patch 版本
+`16.24.1`（`2026-12-15T09:26:25.719Z`）以及 30 天数据日期
+`2026-12-15T09:26:40.925Z`。下面的 `16.22.1` 仍是
+`validate_fidelity.py` 使用的固定历史校验基线。
 
 结构：
 
@@ -714,6 +791,8 @@ console.log(data.prediction.allyWinrateText); // "58.58"
 | `GET /assets/*`, `/fonts/*` | 页面 CSS/JS/字体/图标（启动时载入内存） |
 | `GET /health` | 数据版本、最近刷新时间、刷新错误 |
 | `GET /api/bootstrap` | 页面初始化所需的英雄、位置、当前补丁基础胜率和伤害构成 |
+| `GET /api/league-client` | 只读本地 LCU 状态、Champion Select 会话和拥有英雄 id |
+| `GET /api/market/*` | 分页比赛、比赛详情和 Game 阵容 |
 | `POST /api/refresh` | 后台立即检查一次上游数据，返回 `{"ok": true, "refreshing": true}` |
 | `POST /predict` | 模型预测（可带 `suggestions` 获取候选表） |
 
@@ -825,7 +904,15 @@ market 路由的错误码：
 | 502 | `upstream_http_error` / `upstream_unreachable` | market/Leaguepedia 返回错误或无法连接；`upstream_unreachable` 会带代理提示 |
 | 502 | `invalid_upstream_response` / `upstream_too_large` | 上游响应损坏或超过大小上限 |
 
-**当前验证范围**：BLG vs Gen.G 决赛（`lol-blg-gen-2026-11-14`）的 4 局归档阵容已在浏览器中验证，10/10 英雄可被模型解析并载入预测。WebSocket live 路径已用当时正在进行的 CS2 系列验证传输、订阅和 snapshot 解析；截至 2026-11-16，market LoL 分类没有进行中的比赛，因此 **LoL live draft 的真实数据路径仍未验证**。公共 HTTP series-state 在测试的已结束系列上只返回摘要；需要登录的 seed 接口未使用。
+### 7.5 League Client 同步
+
+可选桥接会读取 League Client lockfile 以及本地 LCU 接口，获取当前召唤师、Champion Select 会话和拥有英雄 id。它只读数据，不会把 picks、bans 或其他选择写回客户端。
+
+```bash
+curl -s http://127.0.0.1:8765/api/league-client
+```
+
+客户端不可用时，接口返回 `connected: false`、诊断信息和空的拥有英雄列表。Champion Select 打开时，页面的 **Sync with league client** 会导入 picks、bans、悬停选择和拥有英雄。若希望只使用浏览器页面，可以在 **Settings** 中关闭桥接。
 
 ---
 
@@ -849,10 +936,11 @@ market 路由的错误码：
 
 - **已验证**：核心 `Il`/`HS`/`_d`/`KS` 的最终胜率、四张组件卡片、逐英雄四列、队伍合计、25 组对位、10 组协同、同位置对位脚注，全部与 2026-11-15 的页面静态值精确一致；Draft 候选表在空棋盘（459 行）和选中 Maokai 后与页面逐行一致，包括动态胜率与 `minGames` 过滤。
 - **仅源码推导、未做逐点 UI 抓取**：时间曲线（页面用 Chart.js canvas 绘制，未逐点抓取）、角色推断（页面测试入口使用固定位置，未构造无位置场景）。它们复用了已验证的核心函数，公式均从 bundle 逐行转录。
-- **不包含**：Builds（beta）出装/符文模型（使用 Lolalytics API，与阵容胜率独立）、真实 League Client 同步（页面的 Sync 按钮改为触发本地数据集刷新）、账号/LCU 拥有的英雄等本地授权状态。收藏、语言、位置过滤等本地 UI 已实现。
-- **market LoL live 未在真实 LoL 比赛上验证**：live WebSocket 传输与 snapshot 解析已用一场进行中的 CS2 系列验证；测试期间 market LoL 分类没有进行中的比赛。已结束比赛的归档路径（Leaguepedia）已用 BLG vs Gen.G 决赛完整验证。
+- **可选本地集成**：页面提供只读的 `/api/league-client` 桥接，会在 League Client 运行且存在 LCU lockfile 时导入 Champion Select 的 picks、bans、悬停选择和拥有英雄 id。浏览器环境找不到 lockfile 时仍可正常使用，设置页也可以关闭该桥接。
+- **暂未纳入的上游能力**：本地页面没有上游 Builds beta 出装/符文模型、向 League Client 写回选择，或官网桌面/Tauri 更新器。收藏、语言、位置过滤、未拥有英雄排序、悬停分析和英雄预览均已在本地实现。
+- **market 实时数据**：live feed 和 Leaguepedia 回退路径已经实现。确定性 E2E 使用固定 fixture，因此不依赖当前上游可用性；真实 LoL live 阵容仍取决于 market 是否发布 draft。
 - **数据生成端未知**：DraftGap 服务端如何从原始对局生成 v5 聚合数据不在前端 bundle 中；本项目只消费公开的 v5 数据。
-- **版本漂移**：模型和数据结构可能随 DraftGap 更新。bundle 的资产文件名/哈希变化时，公式可能需要重新核对。当前分析的 bundle 为 `index-DS2QEuLT.js`，SHA-256 `1ef2909b…9ca3a1`。
+- **版本漂移**：模型和数据结构可能随 DraftGap 更新。bundle 的资产文件名/哈希变化时，公式可能需要重新核对。原始公式抓取使用 `index-DS2QEuLT.js`；本次一致性复核还检查了 DraftGap 3.3.2 的 `index-Bf5xy_c7.js`，SHA-256 为 `D92BBC0D67ECD7B60163E5DF3822C8A19F85A9CAF4C1CCE35D118F8A21CEB87A`。较新的 bundle 增加了上文记录的 ban 候选字段和替换选择语义。
 - **无样本对的处理**：页面 JS 在协同/对位两侧样本都为空时会产生 `NaN`；本实现对这种退化情况记为中性（rating 0）并给出 warning。正常 v5 数据中每对英雄都有样本，因此不影响上述验证。
 - **`priorGames` 是扩展**：页面只暴露风险等级；直接覆盖先验局数可用于实验。
 - **显示舍入**：使用 `Decimal(float).quantize(ROUND_HALF_UP)` 对齐正数 `toFixed(2)`；已在页面抓取值和边界样例上核对。
@@ -862,14 +950,17 @@ market 路由的错误码：
 ## 10. 证据与来源
 
 - 页面：<https://draftgap.com/>
-- 主 bundle：<https://draftgap.com/assets/index-DS2QEuLT.js>
+- 原始公式抓取使用的主 bundle：<https://draftgap.com/assets/index-DS2QEuLT.js>
   - SHA-256：`1ef2909b7cb59a7b2e1c9398b62902a31bc74b2a296686f92ff1a9a2679ca3a1`
   - 765,448 bytes
+- 本次 UI/API 一致性复核使用的最新 bundle：<https://draftgap.com/assets/index-Bf5xy_c7.js>
+  - SHA-256：`D92BBC0D67ECD7B60163E5DF3822C8A19F85A9CAF4C1CCE35D118F8A21CEB87A`
+  - DraftGap 3.3.2，观测日期 2026-12-13
 - 数据集：
   - <https://bucket.draftgap.com/datasets/v5/current-patch.json>
   - <https://bucket.draftgap.com/datasets/v5/30-days.json>
 - 抓取日期：2026-11-16（本地时区 UTC+8；数据集日期 2026-11-15T18:27Z）
-- 页面测试入口：`window.DRAFTGAP_DEBUG.test()`（页面内置 debug draft），通过 Playwright 读取渲染后的 `document.body.innerText` 作为基准。
+- 页面测试入口：`window.DRAFTGAP_DEBUG.test()`（上游页面内置 debug draft）。当前本地浏览器 E2E 使用 [agent-browser](https://github.com/vercel-labs/agent-browser) 以及 `tests/e2e/` 下的固定 market fixture。
 - 未调用 `ax.lolalytics.com`，未使用 DraftGap 的账号或私有接口。
 
 ## 11. 鸣谢
@@ -900,6 +991,8 @@ draftgap-rea/
 ├── README.zh-CN.md          # 简体中文 README
 ├── LICENSE                  # GNU General Public License v3.0
 ├── Dockerfile               # 容器镜像
+├── package.json              # agent-browser E2E 命令
+├── package-lock.json         # 固定 E2E 依赖版本
 ├── .dockerignore
 ├── .gitignore
 ├── data/
@@ -921,7 +1014,10 @@ draftgap-rea/
 │   ├── draft.json           # 页面测试阵容（完整 5v5）
 │   └── draft-partial.json   # 3+2 人，用于候选英雄演示
 └── tests/
-    ├── test_model.py        # 12 个模型行为测试
-    ├── test_market.py       # 5 个 market/Leaguepedia 解析与来源测试
-    └── test_server.py       # 10 个 HTTP 契约测试（含页面/资产/bootstrap/CORS/market 参数）
+    ├── test_model.py        # 20 个模型行为测试
+    ├── test_market.py       # 7 个 market/Leaguepedia 解析与来源测试
+    ├── test_server.py       # 11 个 HTTP 契约测试（含页面/资产/bootstrap/CORS/LCU/market 参数）
+    └── e2e/
+        ├── run.sh           # agent-browser market 到分析页冒烟测试
+        └── fixtures/         # 固定 market 响应
 ```

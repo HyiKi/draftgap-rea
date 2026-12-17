@@ -2,13 +2,15 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-An independent, local-only reproduction of the draft winrate model behind [draftgap.com](https://draftgap.com/). It has no runtime third-party dependencies and provides:
+An independent, local-only reproduction of the draft winrate model behind [draftgap.com](https://draftgap.com/). The Python service uses only the standard library. Browser E2E is provided as a development workflow with [agent-browser](https://github.com/vercel-labs/agent-browser).
 
 - **Python library**: `model.analyze(payload)` returns structured results.
 - **CLI**: read a draft from JSON and print JSON or a human-readable report.
-- **Local HTTP service + 1:1 DraftGap page**: the original CSS, fonts, layout, and interactions (both sidebars, Draft / Draft Analysis tabs, champion table, matchup/synergy details, time scaling). The extra **Quick JSON** dialog predicts a pasted draft or loads it onto the board.
+- **Local HTTP service + 1:1 DraftGap page**: the original CSS, fonts, layout, and interactions (both sidebars, Draft / Draft Analysis tabs, champion table, matchup/synergy details, time scaling). The page also follows the current upstream draft interactions with five ban slots per team, ranked ban suggestions, pick replacement, context menus, advanced winrate columns, stats-site links, and responsive mobile team strips. The extra **Quick JSON** dialog predicts a pasted draft or loads it onto the board.
 - **LoL market lineup import**: the **Market** button lists LoL matches, expands the played games (`Game 1/2/3…`), shows both lineups and bans, and loads a lineup into DraftGap with one click.
-- **Live data**: the service checks the upstream dataset at startup and every five minutes using `ETag`/`Last-Modified`, then hot-swaps the model. The Sync button and `POST /api/refresh` trigger the same check manually.
+- **Live data**: the service checks the upstream dataset at startup and every five minutes using `ETag`/`Last-Modified`, then hot-swaps the model. The **Refresh datasets** menu item and `POST /api/refresh` trigger the same check manually.
+- **Optional League Client bridge**: the read-only `GET /api/league-client` route reads the local LCU lockfile when League Client is available. **Sync with league client** imports Champion Select picks, bans, hovered picks, and owned champion ids without writing back to the client.
+- **Current site navigation**: the header includes English and Simplified Chinese champion-name selection, Settings, FAQ, Contact, LeagueOfItems, and Donate links.
 - **Real-time integration**: an in-process 5v5 call takes about **2 ms** without suggestions and **27–40 ms** with complete suggestion tables.
 
 ![DraftGap home page](docs/images/01-draft-board.png)
@@ -49,6 +51,8 @@ Support    Thresh             51.14    50.19   50.40   51.73
 ...
 ```
 
+The numeric output above is a fixed example from the 16.22.1 fidelity snapshot. The service downloads the current v5 datasets on first use, so the patch date and percentages change as upstream data refreshes.
+
 Start the 1:1 page:
 
 ```bash
@@ -60,6 +64,8 @@ The board starts empty, as on DraftGap. Click a champion in the table to add it 
 
 - **Quick JSON**: paste `examples/draft.json`, then predict, format, copy the result, or load it onto the board.
 - **Market**: choose an LoL match and game, load a published lineup from the market feed or the Leaguepedia archive, and send it to DraftGap (see 7.4).
+
+The header's **Sync with league client** button imports the current local Champion Select session when the League Client is running. The eye control beside the role filters toggles hover analysis.
 
 Dialogs use the native `<dialog>` element, support `Esc`/backdrop dismissal and screen-reader announcements, and Quick JSON accepts `⌘`/`Ctrl` + `Enter` to predict. The API can also be called directly:
 
@@ -75,11 +81,37 @@ Other commands:
 python3 draftgap_model.py --info                    # dataset versions, dates, risk priors
 python3 draftgap_model.py --download                # download only missing datasets
 python3 draftgap_model.py --refresh --draft examples/draft.json   # force a dataset refresh
-python3 validate_fidelity.py                        # compare against captured page values
+python3 validate_fidelity.py                        # compare against the fixed page baseline
 python3 -m unittest discover -s tests -v            # Python behavior tests
 ```
 
-### 1.1 Docker
+### 1.2 Browser E2E with agent-browser
+
+The browser-level smoke test uses [agent-browser](https://github.com/vercel-labs/agent-browser) through `tests/e2e/run.sh`. It starts the real local service, keeps `POST /predict` real, replaces only the market routes with deterministic fixtures, and walks the flow from match list to game lineup to Draft Analysis. Use Node.js 24 or newer, npm, and a Bash shell. Git Bash and WSL work on Windows.
+
+```bash
+npm install
+npx agent-browser install
+npm run test:e2e
+```
+
+If the managed Chrome download is unavailable, point agent-browser at an
+installed Chrome binary from the Bash shell:
+
+```bash
+export AGENT_BROWSER_EXECUTABLE_PATH="/c/Program Files/Google/Chrome/Application/chrome.exe"
+npm run test:e2e
+```
+
+To regenerate the three walkthrough screenshots under `docs/images/`:
+
+```bash
+npm run screenshots
+```
+
+The test writes transient logs and screenshots to `tests/e2e/artifacts/`. The harness uses fresh CSS and text locators after navigation, so it does not keep stale element references.
+
+### 1.3 Docker
 
 Build the image:
 
@@ -105,7 +137,7 @@ docker run --rm -p 8765:8765 -v draftgap-data:/app/data draftgap-rea \
 
 On Linux, add `--add-host=host.docker.internal:host-gateway` if that hostname is not resolvable, and make the proxy listen on an address reachable from the Docker bridge (not only `127.0.0.1`). The proxy is used for dataset refresh and market requests. The named volume keeps the downloaded datasets between runs.
 
-### 1.2 Illustrated web UI walkthrough
+### 1.4 Illustrated web UI walkthrough
 
 #### 1. Start the page
 
@@ -125,7 +157,7 @@ Click **Market** in the header:
 2. Select a match to see only the games that were actually played (`Game 1/2/3…`). A BO5 that ended 0–3 does not show Game 4, and prop markets such as "Game 5 duration" are not mistaken for games.
 3. Select a game to see both lineups, players, roles, bans, source, and coverage.
 
-This walkthrough uses Game 3 of Top Esports vs Bilibili Gaming, a Worlds group-stage game that Top Esports won; the model rates the winning Top Esports draft at **57.79%**.
+This walkthrough uses Game 3 of Top Esports vs Bilibili Gaming, a Worlds group-stage game that Top Esports won. The page recalculates the winning draft with the currently loaded dataset and keeps the winning side above 50% in the E2E assertion.
 
 ![Market match and Game 3 lineup](docs/images/02-market-lineup.png)
 
@@ -142,6 +174,25 @@ Choose the side to treat as allies under **Load which team as allies?**, then cl
 #### 4. Quick JSON prediction
 
 **Quick JSON** accepts the same draft shape as `examples/draft.json`, then predicts, formats, copies, or loads it onto the board. Use `⌘`/`Ctrl` + `Enter` to predict and `Esc` to close.
+
+The draft board follows the current upstream interaction model. Each team has
+five ban slots, and selecting a ban suggestion fills the active slot before
+moving to the next one. Clicking a filled ban removes it and selects a pick
+slot. Selecting an existing pick and then choosing a suggestion sends
+`replacing` so the selected champion can be swapped in place. Right-click a
+champion row, pick, ban, or team header for the available pick, ban, favourite,
+stats, preview, and reset actions. **Settings** controls advanced component
+columns, minimum sample size, risk, role filtering, and whether banned rows are
+shown at the bottom, in place, or hidden. On narrow screens the two team strips
+remain above the suggestion table so the table stays usable.
+
+The eye button beside the role filters toggles **Analyze hovered champions in
+the draft**. A hovered pick remains visible on the board and in the API response
+while `analyzeHovers: false` keeps it out of ratings, role assignment, and
+suggestion calculations. **Sync with league client** is a read-only import from
+the local LCU lockfile. It fills picks, bans, hovered picks, and owned champion
+ids when Champion Select is open. The Settings dialog can disable this bridge,
+and the page remains usable when League Client is unavailable.
 
 > The market integration chooses a source by match state: live matches prefer the market live feed; finished matches whose draft is no longer served fall back to the public Leaguepedia scoreboard archive. The UI always labels the source and never presents an archive as live data.
 
@@ -205,6 +256,8 @@ Accepted values are `0`–`4`, `top`, `jungle`, `middle` (`mid`), `bottom` (`bot
 
 **When a role is omitted**, the model enumerates every feasible assignment using each champion's sample count in each role and picks the assignment with the largest total weight (the same logic as the page's `WS`/`Vp`). `roleInferred` marks a role that was inferred.
 
+Each team entry may include `hover: true` while a player is previewing a champion. The entry is preserved in `draft.allies` or `draft.opponents` and continues to render on the board. Set `analyzeHovers` to `false` to keep hovered entries out of the rating, role assignment, matchup, synergy, and suggestion calculations.
+
 ### 2.3 Configuration
 
 Configuration may be top-level or inside a `config` object. Top-level values win.
@@ -214,16 +267,37 @@ Configuration may be top-level or inside a `config` object. Top-level values win
 | `riskLevel` | `"medium"` | `very-low` / `low` / `medium` / `high` / `very-high`, mapping to 3000/2000/1000/500/250 prior games |
 | `priorGames` | — | Extension: override the prior game count directly (>0) |
 | `ignoreChampionWinrates` | `false` | Same switch as the page: zero the champion base winrate term on both sides |
+| `analyzeHovers` | `true` | Include entries marked with `hover: true` in ratings, role assignment, and suggestions |
 | `suggestions` | `0` | Return the top N champions per side (0–1000); results exist only when a role is open |
+| `banSuggestions` | `0` | Return the top N ban candidates per side (0–1000); candidates are ranked by expected winrate removed |
+| `banRole` | — | Limit ban candidates to one role; accepts the same role aliases as team entries |
 | `minGames` | `1000` | Minimum **weekly** sample for suggestions (30-day games ÷ 30 × 7) |
 | `scaling` | `true` | Compute the time-scaling curve |
 | `includeTables` | `true` | Return all 25 matchups and synergy details; `false` omits the `matchups` / `duos` keys |
 
-`bans` is optional and annotation-only:
+`bans` is optional. Bans are included in the draft metadata and candidate availability, while the prediction rating itself remains a pick-only calculation:
 
 ```json
 { "bans": ["Yuumi", "Smolder"] }
 ```
+
+The current page can request ban candidates and temporarily remove a selected
+pick while choosing its replacement:
+
+```json
+{
+  "bans": ["Yuumi", "Smolder"],
+  "banSuggestions": 10,
+  "banRole": "support",
+  "replacing": { "team": "allies", "champion": "Maokai" }
+}
+```
+
+`banSuggestions` is a per-side limit from `0` to `1000`. `banRole` is optional
+and accepts the same role aliases as the team entries. `replacing` identifies a
+champion already present on one team. It affects suggestion generation and is
+returned in `draft.replacing`; it does not remove the champion from the main
+prediction until a replacement is selected.
 
 ---
 
@@ -236,7 +310,7 @@ The default output is JSON. Core fields:
   "model": {
     "currentPatch": { "version": "16.22.1", "date": "...", "champions": 173 },
     "thirtyDay": { "version": "30", "date": "..." },
-    "config": { "riskLevel": "medium", "priorGames": 1000, "minGames": 1000 }
+    "config": { "riskLevel": "medium", "priorGames": 1000, "ignoreChampionWinrates": false, "analyzeHovers": true, "minGames": 1000, "suggestions": 10, "banSuggestions": 10, "banRole": null }
   },
   "draft": {
     "allies": [
@@ -249,7 +323,8 @@ The default output is JSON. Core fields:
     ],
     "opponents": [],
     "roleAssignmentsEvaluated": { "allies": 1, "opponents": 1 },
-    "bans": []
+    "bans": [],
+    "replacing": null
   },
   "prediction": {
     "allyWinrate": 0.5858,
@@ -312,7 +387,16 @@ The default output is JSON. Core fields:
   },
   "suggestions": {
     "allies": [
-      { "name": "Zilean", "role": 0, "roleName": "Top", "winrateText": "54.46" }
+      { "name": "Zilean", "role": 0, "roleName": "Top", "winrateText": "54.46", "banned": false }
+    ],
+    "opponents": []
+  },
+  "banSuggestions": {
+    "allies": [
+      {
+        "championKey": "235", "name": "Senna", "score": 0.00061,
+        "threats": [{ "role": 4, "roleName": "Support", "probability": 0.03, "delta": 0.02, "threat": 0.00061 }]
+      }
     ],
     "opponents": []
   },
@@ -329,7 +413,12 @@ Conventions:
 - The matchup table has two totals: `all` (all 25 matchups; the MATCHUPS card, 52.27) and `sameRole` (five same-role matchups; the HEAD 2 HEAD footer, 49.12).
 - `roleProbabilities` are normalized assignment probabilities. An explicit role is always `1.0`; an omitted role can spread across multiple roles (the page's `Td` semantics).
 - `roleAssignmentsEvaluated` is the number of feasible assignments per side. It is `1` when every role is explicit (or every champion has one feasible role), and can be used to detect ties in role inference.
+- `draft.allies` and `draft.opponents` retain each entry's `hover` flag. When `analyzeHovers` is `false`, an excluded hovered entry stays in the response with no calculated role or rating fields.
 - With `scaling: false`, `scaling` is `null`. With `includeTables: false`, the `matchups` and `duos` keys are omitted.
+- `banSuggestions` contains ranked ban candidates for each side. Each `score` is the expected winrate removed by banning that champion, and `threats` records the contributing enemy roles. `banRole` limits the calculation to one role.
+- `suggestions[].banned` stays in the pick table when a candidate is banned. The page dims or relocates that row according to the local ban-placement setting.
+- `draft.bans` contains normalized ban entries. Bans are excluded from ban candidates and flagged in pick suggestions, but they do not add a ban term to the team winrate.
+- `draft.replacing` is `null` unless a selected pick is being replaced. The replacement request leaves that champion out of the temporary suggestion team, matching the current upstream selection flow.
 - `games` inside matchup/synergy entries is aggregated sample size, not a raw match count; dataset `wins` values can be fractional.
 - `warnings` reports role-inference ties, empty sample pairs, champions that are both banned and picked, and similar conditions.
 
@@ -447,7 +536,19 @@ For each open role and each champion that is not already picked or banned:
 
 Place the champion temporarily in the open role, rerun the full model, and sort by final winrate descending. With both sides at five champions there are no suggestions.
 
-### 4.10 Prior table
+### 4.10 Ban suggestions
+
+The current DraftGap bundle derives bans from the other team's pick
+suggestions. For each open enemy role, a candidate's probability is its share
+of current-patch role games among the available candidates. Its threat is that
+probability multiplied by the candidate's winrate above the role's expected
+winrate. Positive threats are summed across roles and sorted by `score`.
+Picked and already banned champions are unavailable. `banRole` keeps only one
+role in the ranking. The API returns the contributing values in each
+`banSuggestions[].threats` entry, while the page renders the role icons,
+pickrate, winrate, and ban value columns.
+
+### 4.11 Prior table
 
 | Risk level | Prior pseudo-games |
 |---|---:|
@@ -456,8 +557,6 @@ Place the champion temporarily in the open role, rerun the full model, and sort 
 | medium (default) | 1000 |
 | high | 500 |
 | very-high | 250 |
-
-The Builds (beta) model uses a different table (3000/2000/1000/750/500), but that is the Lolalytics item model and does not participate in draft winrate.
 
 ---
 
@@ -473,6 +572,11 @@ DraftGap v5:
   - 173 champions; complete `matchup` (5 enemy roles × ~172 champions) and `synergy` (4 allied roles × ~172 champions)
 
 The upstream normally updates once a day; even when `version` stays `16.22.1`, the JSON `date` changes. At startup the service compares `ETag`/`Last-Modified` via `HEAD`; by default it checks every 300 seconds, downloads, validates, reloads, and hot-swaps the model without interrupting requests. `data/remote-meta.json` stores the most recent validation metadata.
+
+The checked workspace refreshed the same endpoints on 2026-12-15 and observed
+current-patch version `16.24.1` (`2026-12-15T09:26:25.719Z`) and 30-day date
+`2026-12-15T09:26:40.925Z`. The older `16.22.1` values below remain the fixed
+fidelity-capture baseline used by `validate_fidelity.py`.
 
 Structure:
 
@@ -714,6 +818,8 @@ Routes:
 | `GET /assets/*`, `/fonts/*` | CSS/JS/fonts/icons loaded into memory at startup |
 | `GET /health` | dataset versions, last refresh time, refresh errors |
 | `GET /api/bootstrap` | champions, roles, current-patch base winrates, damage profiles |
+| `GET /api/league-client` | read-only local LCU status, Champion Select session, and owned champion ids |
+| `GET /api/market/*` | paginated market matches, match details, and game lineups |
 | `POST /api/refresh` | trigger an immediate upstream check; returns `{"ok": true, "refreshing": true}` |
 | `POST /predict` | model prediction (optionally with `suggestions`) |
 
@@ -825,7 +931,15 @@ Market endpoint errors:
 | 502 | `upstream_http_error` / `upstream_unreachable` | market/Leaguepedia error or unreachable; `upstream_unreachable` includes a proxy hint |
 | 502 | `invalid_upstream_response` / `upstream_too_large` | malformed upstream response or size limit exceeded |
 
-**Verification scope**: the four archived games of the BLG vs Gen.G final (`lol-blg-gen-2026-11-14`) were verified in a browser, and all 10 champions resolve and load into a prediction. The live WebSocket path has been verified for transport, subscription, and snapshot parsing against a CS2 series that was live at the time. As of 2026-11-16 there were no live matches in the LoL market category, so **the real-data LoL live draft path remains unverified**. The public HTTP series-state endpoint returned only summaries for the finished series tested; the login-gated seed endpoint was not used.
+### 7.5 League Client synchronization
+
+The optional bridge reads the League Client lockfile and the local LCU endpoints for the current summoner, Champion Select session, and owned champion ids. It never writes picks, bans, or other choices back to the client.
+
+```bash
+curl -s http://127.0.0.1:8765/api/league-client
+```
+
+When the client is unavailable, the route returns `connected: false` with a diagnostic message and an empty ownership list. When Champion Select is open, **Sync with league client** imports picks, bans, hovered picks, and owned champions into the page. Disable the bridge from **Settings** when a browser-only session is preferred.
 
 ---
 
@@ -849,10 +963,11 @@ Peak memory is dominated by the roughly 1.35 million matchup/synergy entries in 
 
 - **Verified**: the final winrate from `Il`/`HS`/`_d`/`KS`, the four component cards, all four per-champion columns, team totals, all 25 matchups, all 10 synergies, and the same-role footnote exactly match the static page values captured on 2026-11-15. The Draft suggestion table also matches the page row-by-row for an empty board (459 rows) and after selecting Maokai, including dynamic winrates and `minGames` filtering.
 - **Source-derived only, not point-by-point UI captures**: time scaling (the page draws it with Chart.js canvas and was not captured point-by-point) and role inference (the page test entry uses explicit roles; no no-role scenario was constructed). Both reuse verified core functions, and their formulas were transcribed line-by-line from the bundle.
-- **Not included**: Builds (beta) items/runes (Lolalytics API, independent of draft winrate), real League Client sync (the page's Sync button triggers a local dataset refresh instead), and account/LCU ownership state. Favorites, language, and role filters are implemented locally.
-- **Market LoL live is not verified against a real LoL match**: live WebSocket transport and snapshot parsing were verified with a live CS2 series; during testing there were no live matches in the LoL market category. The finished-match archive path (Leaguepedia) was fully verified with the BLG vs Gen.G final.
+- **Optional local integration**: the page exposes a read-only `/api/league-client` bridge that reads the local LCU lockfile when League Client is running. It imports Champion Select picks, bans, hovered picks, and owned champion ids. A browser-only setup without the lockfile remains fully usable, and the Settings page can disable the bridge.
+- **Deferred upstream capabilities**: the local page does not include the upstream Builds beta items/runes model, write-back to League Client, or the hosted site's desktop/Tauri updater. Favourites, language, role filters, unowned placement, hover analysis, and champion preview are implemented locally.
+- **Market live data**: the live feed and Leaguepedia fallback are implemented, while the deterministic E2E uses captured fixtures so it does not depend on current upstream availability. Actual live LoL lineups depend on the market feed publishing a draft.
 - **Unknown data generator**: how the DraftGap backend produces the aggregated v5 data from raw matches is not in the frontend bundle; this project only consumes the public v5 data.
-- **Version drift**: the model and data structures may change with DraftGap. If bundle names/hashes change, the formulas may need rechecking. The analyzed bundle is `index-DS2QEuLT.js`, SHA-256 `1ef2909b…9ca3a1`.
+- **Version drift**: the model and data structures may change with DraftGap. If bundle names/hashes change, the formulas may need rechecking. The original formula capture used `index-DS2QEuLT.js`; the current parity pass also checked DraftGap 3.3.2's `index-Bf5xy_c7.js`, SHA-256 `D92BBC0D67ECD7B60163E5DF3822C8A19F85A9CAF4C1CCE35D118F8A21CEB87A`. The newer bundle adds the ban suggestion fields and replacement-selection semantics documented above.
 - **Empty sample pairs**: the page JS produces `NaN` when both synergy/matchup samples are empty. This implementation treats that degenerate case as neutral (rating 0) and emits a warning. Every pair has samples in normal v5 data, so this does not affect the validation above.
 - **`priorGames` is an extension**: the page exposes only risk levels; overriding the prior game count directly is useful for experiments.
 - **Display rounding**: `Decimal(float).quantize(ROUND_HALF_UP)` matches positive `toFixed(2)`; this was checked against captured page values and boundary cases.
@@ -862,14 +977,17 @@ Peak memory is dominated by the roughly 1.35 million matchup/synergy entries in 
 ## 10. Evidence and sources
 
 - Page: <https://draftgap.com/>
-- Main bundle: <https://draftgap.com/assets/index-DS2QEuLT.js>
+- Main bundle used for the original formula capture: <https://draftgap.com/assets/index-DS2QEuLT.js>
   - SHA-256: `1ef2909b7cb59a7b2e1c9398b62902a31bc74b2a296686f92ff1a9a2679ca3a1`
   - 765,448 bytes
+- Latest bundle checked for the current UI and API parity pass: <https://draftgap.com/assets/index-Bf5xy_c7.js>
+  - SHA-256: `D92BBC0D67ECD7B60163E5DF3822C8A19F85A9CAF4C1CCE35D118F8A21CEB87A`
+  - DraftGap 3.3.2, observed 2026-12-13
 - Datasets:
   - <https://bucket.draftgap.com/datasets/v5/current-patch.json>
   - <https://bucket.draftgap.com/datasets/v5/30-days.json>
 - Capture date: 2026-11-16 (local timezone UTC+8; dataset date 2026-11-15T18:27Z)
-- Page test entry: `window.DRAFTGAP_DEBUG.test()` (the page's built-in debug draft); Playwright read the rendered `document.body.innerText` as the baseline.
+- Page test entry: `window.DRAFTGAP_DEBUG.test()` (the upstream page's built-in debug draft). The current local browser E2E uses [agent-browser](https://github.com/vercel-labs/agent-browser) and the deterministic market fixtures in `tests/e2e/`.
 - `ax.lolalytics.com` was not called, and no DraftGap account or private endpoint was used.
 
 ## 11. Acknowledgements
@@ -900,6 +1018,8 @@ draftgap-rea/
 ├── README.zh-CN.md          # Simplified Chinese README
 ├── LICENSE                  # GNU General Public License v3.0
 ├── Dockerfile               # container image
+├── package.json              # agent-browser E2E commands
+├── package-lock.json         # pinned E2E dependency
 ├── .dockerignore
 ├── .gitignore
 ├── data/
@@ -921,7 +1041,10 @@ draftgap-rea/
 │   ├── draft.json           # full 5v5 page test draft
 │   └── draft-partial.json   # 3+2 champions for suggestion demos
 └── tests/
-    ├── test_model.py        # 12 model behavior tests
-    ├── test_market.py       # 5 market/Leaguepedia parsing and provenance tests
-    └── test_server.py       # 10 HTTP contract tests (page/assets/bootstrap/CORS/market params)
+    ├── test_model.py        # 20 model behavior tests
+    ├── test_market.py       # 7 market/Leaguepedia parsing and provenance tests
+    ├── test_server.py       # 11 HTTP contract tests (page/assets/bootstrap/CORS/LCU/market params)
+    └── e2e/
+        ├── run.sh           # agent-browser market-to-analysis smoke test
+        └── fixtures/         # deterministic market responses
 ```

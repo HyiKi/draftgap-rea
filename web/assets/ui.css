@@ -32,6 +32,14 @@
   outline-offset: -2px;
 }
 
+.draft-row--unowned {
+  opacity: 0.58;
+}
+
+.draft-row--unowned:hover {
+  opacity: 0.9;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   button:not(:disabled):active {
     scale: 0.98;
@@ -56,6 +64,25 @@
     margin-left: 0;
   }
 }
+
+@media (min-width: 64rem) {
+  .lg\:grid {
+    display: grid;
+  }
+}
+
+/* The live bundle uses these important and group variants. Keep the static
+   board usable when the copied bundle omits a generated selector. */
+.bg-white\/5\! { background-color: rgb(255 255 255 / 0.05) !important; }
+.bg-neutral-800\! { background-color: #262626 !important; }
+.text-neutral-300\! { color: #d4d4d4 !important; }
+.border-white\! { border-color: #fff !important; }
+.group\/pick { position: relative; }
+.group\/pick:hover .group-hover\/pick\:opacity-100 { opacity: 1; }
+.peer\/header:hover ~ .team-menu { opacity: 1; }
+.hover\:bg-neutral-800\/50:hover { background-color: rgb(38 38 38 / 0.5); }
+.hover\:border-neutral-500:hover { border-color: #737373; }
+.w-\[2px\] { width: 2px; }
 
 /* -- Floating layers ----------------------------------------------------- */
 
@@ -149,6 +176,76 @@ dialog[open].ui-dialog {
 
 dialog.ui-dialog--settings {
   width: min(28rem, calc(100vw - 1.5rem));
+}
+
+dialog.ui-dialog--faq {
+  width: min(48rem, calc(100vw - 1.5rem));
+}
+
+dialog.ui-dialog--champion {
+  width: min(42rem, calc(100vw - 1.5rem));
+}
+
+.champion-dialog-body {
+  display: grid;
+  gap: 1rem;
+}
+
+.champion-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.champion-preview-head img {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 0.25rem;
+}
+
+.champion-preview-name {
+  font-size: 1.6rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.champion-preview-role {
+  color: #a3a3a3;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.champion-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.champion-preview-stat {
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+  background: #191919;
+}
+
+.champion-preview-stat small {
+  display: block;
+  color: #a3a3a3;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.champion-preview-stat strong {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 32rem) {
+  .champion-preview-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 dialog::backdrop {
@@ -386,6 +483,194 @@ dialog:modal {
   cursor: pointer;
 }
 
+.ui-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-top: 0.35rem;
+}
+
+.ui-segmented button {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #404040;
+  margin-left: -1px;
+  background: #191919;
+  color: #a3a3a3;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ui-segmented button:first-child {
+  margin-left: 0;
+  border-radius: 0.375rem 0 0 0.375rem;
+}
+
+.ui-segmented button:last-child {
+  border-radius: 0 0.375rem 0.375rem 0;
+}
+
+.ui-segmented button:hover,
+.ui-segmented button.is-active {
+  background: #404040;
+  color: #fff;
+}
+
+.ui-faq {
+  display: grid;
+  gap: 1.2rem;
+}
+
+.ui-faq section h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
+  text-transform: uppercase;
+}
+
+.ui-faq section p {
+  margin: 0;
+  color: #d4d4d4;
+  line-height: 1.5;
+}
+
+.ui-faq a {
+  color: #60a5fa;
+}
+
+.draft-bans {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.5rem;
+  border-top: 1px solid #404040;
+  background: #191919;
+}
+
+.draft-bans-row {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.draft-bans-label {
+  margin-right: 0.2rem;
+  color: #8a8a8a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.ban-slot {
+  display: inline-flex;
+  position: relative;
+  width: 2.75rem;
+  min-width: 0;
+  aspect-ratio: 1;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #404040;
+  border-radius: 0.125rem;
+  background: #171717;
+  color: #737373;
+  font: inherit;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.ban-slot--filled {
+  color: #e5e5e5;
+}
+
+.ban-slot:hover {
+  border-color: #737373;
+  background: #262626;
+}
+
+.ban-slot .ban-slash {
+  background: linear-gradient(to top right, transparent calc(50% - 1px), #dc2626 calc(50% - 1px), #dc2626 calc(50% + 1px), transparent calc(50% + 1px));
+}
+
+.ban-role-stack {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.ban-role-secondary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.advanced-winrates {
+  display: flex;
+  gap: 0.6rem;
+  color: #a3a3a3;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+.ban-table-tooltip {
+  white-space: pre-line;
+}
+
+.mobile-team-row { position: relative; display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.mobile-team-label { display: flex; flex: 0 0 3.2rem; flex-direction: column; align-items: flex-start; padding: 0.15rem 0; color: #a3a3a3; font: inherit; font-size: 0.68rem; font-weight: 700; line-height: 1.05; letter-spacing: 0.06em; text-transform: uppercase; }
+.mobile-team-label strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+
+.mobile-pick-head strong {
+  margin-left: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-pick-row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+.mobile-pick-row button {
+  border: 1px solid #404040;
+  border-radius: 0.25rem;
+  background: #262626;
+  color: #a3a3a3;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.mobile-pick-slot {
+  position: relative;
+  display: grid;
+  width: 2.55rem;
+  max-width: 3.25rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  place-items: center;
+  color: #737373;
+}
+
+.mobile-pick-row button:hover {
+  background: #3f3f3f;
+  color: #fff;
+}
+
+.mobile-pick-slot.is-selected { border-color: #fff; background: #404040; }
+.mobile-role-badge { position: absolute; right: 0; bottom: 0; padding: 0.08rem; border-radius: 0.125rem 0 0 0; background: rgb(0 0 0 / 0.7); }
+.mobile-role-badge svg { color: #fff; }
+.mobile-team-menu { flex: 0 0 1.5rem; color: #a3a3a3; font-size: 1.25rem; line-height: 1; }
+
 .ui-checkbox {
   width: 1.1rem;
   height: 1.1rem;
@@ -584,6 +869,26 @@ dialog:modal {
 @media (max-width: 900px) {
   .ui-team-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The upstream board keeps the champion table below the compact mobile team
+   strip. The local shell uses one DOM tree for both breakpoints, so collapse
+   the two sidebars into a single scrollable center column on small screens. */
+@media (max-width: 63.999rem) {
+  #desktop-main {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: 100% !important;
+  }
+
+  #desktop-main > aside {
+    display: none !important;
+  }
+
+  #desktop-main > section {
+    width: auto;
+    min-width: 0;
+    flex: initial;
   }
 }
 
