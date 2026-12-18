@@ -2245,7 +2245,14 @@ def _team_names_match(left: Any, right: Any) -> bool:
 def _split_csv(value: Any) -> list[str]:
     if not isinstance(value, str):
         return []
-    return [part.strip() for part in value.split(",") if part.strip()]
+    missing_values = {"none", "null", "n/a", "na", "-", "—"}
+    result: list[str] = []
+    for part in value.split(","):
+        item = part.strip()
+        if not item or item.casefold() in missing_values:
+            continue
+        result.append(item)
+    return result
 
 
 def _game_number_from_market(market: Mapping[str, Any]) -> int | None:
@@ -3129,12 +3136,12 @@ class _MarketService:
         numbers = sorted(set(markets) | set(series_games))
         if not numbers and best_of:
             numbers = list(range(1, best_of + 1))
+        played_numbers: set[int] = set()
         if phase == "finished":
             # Closed markets can exist for a game that was never needed,
             # such as Game 4 after a 0-3 sweep. Prefer explicit evidence that
             # a game happened: the final score, a started series game, or a
             # settled winner market.
-            played_numbers: set[int] = set()
             if played_total:
                 played_numbers.update(range(1, played_total + 1))
             played_numbers.update(
@@ -3178,8 +3185,13 @@ class _MarketService:
                     status = "live"
             if phase == "upcoming":
                 status = "upcoming"
-            elif phase == "finished" and status == "upcoming" and market is None:
-                continue
+            elif phase == "finished":
+                if number in played_numbers:
+                    # A final score can prove that a game was played even when
+                    # the market did not publish a separate winner market.
+                    status = "finished"
+                elif status == "upcoming" and market is None:
+                    continue
             games.append(
                 {
                     "number": number,
@@ -3191,6 +3203,29 @@ class _MarketService:
                     "lineupAvailable": lineup_available,
                 }
             )
+        if phase == "finished" and games:
+            missing_winners = [game for game in games if game["winnerSide"] is None]
+            home_score = _int_or_none(home.get("score"))
+            away_score = _int_or_none(away.get("score"))
+            if len(missing_winners) == 1 and home_score is not None and away_score is not None:
+                known_wins = {
+                    "home": sum(game["winnerSide"] == "home" for game in games),
+                    "away": sum(game["winnerSide"] == "away" for game in games),
+                }
+                remaining = {
+                    "home": home_score - known_wins["home"],
+                    "away": away_score - known_wins["away"],
+                }
+                winner = next(
+                    (
+                        side
+                        for side, wins in remaining.items()
+                        if wins == 1 and remaining["home" if side == "away" else "away"] == 0
+                    ),
+                    None,
+                )
+                if winner:
+                    missing_winners[0]["winnerSide"] = winner
         return games
 
     @staticmethod
@@ -3481,7 +3516,10 @@ class _MarketService:
                     bans.append(
                         {
                             "champion": ban["champion"],
+                            "championKey": ban.get("championKey"),
+                            "championId": ban.get("championId"),
                             "name": ban.get("name"),
+                            "nameZh": ban.get("nameZh"),
                             "resolved": ban["resolved"],
                         }
                     )
@@ -3844,7 +3882,10 @@ class _MarketService:
             result.append(
                 {
                     "champion": pick["champion"],
+                    "championKey": pick.get("championKey"),
+                    "championId": pick.get("championId"),
                     "name": pick.get("name"),
+                    "nameZh": pick.get("nameZh"),
                     "resolved": pick["resolved"],
                 }
             )

@@ -441,6 +441,51 @@ class MarketServiceTests(unittest.TestCase):
             ["away", "away", "away"],
         )
 
+    def test_final_score_keeps_played_game_without_child_market(self) -> None:
+        service = self.service()
+        event = {
+            **FINAL_EVENT,
+            "period": "5/5",
+            "score": "000-000|2-3|Bo5",
+            "teams": [
+                {**FINAL_EVENT["teams"][0], "score": 2},
+                {**FINAL_EVENT["teams"][1], "score": 3},
+            ],
+            "marketGroups": [
+                {
+                    "id": "child_moneyline",
+                    "sportsMarketType": "child_moneyline",
+                    "markets": [
+                        {
+                            "title": f"Game {number} Winner",
+                            "closed": True,
+                            "marketSides": [
+                                {
+                                    "label": "Bilibili Gaming"
+                                    if number % 2
+                                    else "Gen.G",
+                                    "won": True,
+                                },
+                                {
+                                    "label": "Gen.G"
+                                    if number % 2
+                                    else "Bilibili Gaming",
+                                    "won": False,
+                                },
+                            ],
+                        }
+                        for number in range(1, 5)
+                    ],
+                }
+            ],
+        }
+        service._event_view = lambda slug: event  # type: ignore[method-assign]
+        service._series_state = lambda series_id: None  # type: ignore[method-assign]
+        detail = service.match("lol-blg-gen-2026-11-14")
+        self.assertEqual([game["number"] for game in detail["games"]], [1, 2, 3, 4, 5])
+        self.assertEqual(detail["games"][-1]["status"], "finished")
+        self.assertEqual(detail["games"][-1]["winnerSide"], "away")
+
         no_series = self.service()
         no_series._event_view = lambda slug: SWEEP_EVENT  # type: ignore[method-assign]
         no_series._series_state = lambda series_id: None  # type: ignore[method-assign]
@@ -488,6 +533,26 @@ class MarketServiceTests(unittest.TestCase):
         self.assertEqual(
             [pick["role"] for pick in lineup["away"]["picks"]], [0, 1, 2, 3, 4]
         )
+        self.assertEqual(lineup["home"]["bans"][0]["championKey"], "246")
+        self.assertEqual(lineup["away"]["bans"][0]["championKey"], "111")
+
+    def test_leaguepedia_placeholder_bans_are_ignored(self) -> None:
+        service = self.service()
+        service._event_view = lambda slug: FINAL_EVENT  # type: ignore[method-assign]
+        service._series_state = lambda series_id: FINAL_SERIES  # type: ignore[method-assign]
+        row = {
+            **ARCHIVE_ROW,
+            "Team1Bans": "None,None,None,None,None",
+            "Team2Bans": "None,None,None,None,None",
+        }
+        service._leaguepedia_archive = lambda match: {  # type: ignore[method-assign]
+            "rows": [row],
+            "sourceUrl": "https://lol.fandom.com/wiki/test",
+        }
+        lineup = service.lineup("lol-blg-gen-2026-11-14", 4)
+        self.assertEqual(lineup["warnings"], [])
+        self.assertEqual(lineup["home"]["bans"], [])
+        self.assertEqual(lineup["away"]["bans"], [])
 
     def test_live_snapshot_is_preferred_over_http_summary(self) -> None:
         service = self.service()
@@ -506,9 +571,11 @@ class MarketServiceTests(unittest.TestCase):
         self.assertEqual(
             [pick["name"] for pick in lineup["home"]["bans"]], ["Qiyana"]
         )
+        self.assertEqual(lineup["home"]["bans"][0]["championKey"], "246")
         self.assertEqual(
             [pick["name"] for pick in lineup["away"]["bans"]], ["Nautilus"]
         )
+        self.assertEqual(lineup["away"]["bans"][0]["championKey"], "111")
 
     def test_live_draft_without_player_roles_keeps_picks_and_unknown_roles(self) -> None:
         service = self.service()

@@ -2,7 +2,9 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-An independent, local-only reproduction of the draft winrate model behind [draftgap.com](https://draftgap.com/). The Python service uses only the standard library. Browser E2E is provided as a development workflow with [agent-browser](https://github.com/vercel-labs/agent-browser).
+An independent reproduction of the draft winrate model behind [draftgap.com](https://draftgap.com/). The Python service uses only the standard library and can run locally or as an online service. Browser E2E is provided as a development workflow with [agent-browser](https://github.com/vercel-labs/agent-browser).
+
+**Online trial**: [draftgap.hyiki.sbs](https://draftgap.hyiki.sbs/)
 
 - **Python library**: `model.analyze(payload)` returns structured results.
 - **CLI**: read a draft from JSON and print JSON or a human-readable report.
@@ -849,7 +851,7 @@ The **Market** button in the header opens a native dialog:
 1. **Matches** lists up to five matches per page in reverse start-time order, with competition, score, and start time. The pager sits at the bottom of the panel; **Previous** and **Next** fetch a page only when it is used, and visited pages stay cached until Refresh.
 2. **Games** lists the games that were actually played (`Game 1/2/3…`), with winner and kills. Prop markets such as "Game 5 duration" are not mistaken for games.
 3. **Lineup** shows both champion picks (by role), bans, players, source, and coverage for the selected game.
-4. **Load into DraftGap** chooses which side is allied, writes both lineups to the board, POSTs `/predict`, and switches to Draft Analysis.
+4. **Load into DraftGap** chooses which side is allied, writes both lineups and their resolved bans to the board, POSTs `/predict`, and switches to Draft Analysis.
 
 Read-only endpoints (no authentication):
 
@@ -1042,7 +1044,7 @@ draftgap-rea/
 │   └── draft-partial.json   # 3+2 champions for suggestion demos
 └── tests/
     ├── test_model.py        # 20 model behavior tests
-    ├── test_market.py       # 7 market/Leaguepedia parsing and provenance tests
+    ├── test_market.py       # 9 market/Leaguepedia parsing and provenance tests
     ├── test_server.py       # 11 HTTP contract tests (page/assets/bootstrap/CORS/LCU/market params)
     └── e2e/
         ├── run.sh           # agent-browser market-to-analysis smoke test

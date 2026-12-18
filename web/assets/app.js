@@ -2498,8 +2498,18 @@ function pmEntries(picks) {
   return new Set(roles).size === roles.length ? entries : entries.map(({ champion }) => ({ champion }));
 }
 
-function pmBans(bans) {
-  return (bans || []).filter((ban) => ban?.resolved && ban.championKey).slice(0, 5).map((ban) => ban.championKey);
+function pmBanEntries(bans) {
+  return (bans || []).filter((ban) => ban?.resolved).slice(0, 5).map((ban) => {
+    const key = ban.championKey || findChampionByName(ban.champion || ban.name)?.key;
+    if (!key) return null;
+    const champion = state.byKey.get(String(key));
+    return {
+      key: String(key),
+      id: champion?.id || ban.championId,
+      name: champion?.name || ban.name || ban.champion,
+      nameZh: champion?.nameZh || ban.nameZh,
+    };
+  }).filter(Boolean);
 }
 
 async function loadMarketIntoBoard() {
@@ -2511,8 +2521,10 @@ async function loadMarketIntoBoard() {
   const opponentSide = allySide === 'home' ? 'away' : 'home';
   const allies = pmEntries(lineup[allySide]?.picks);
   const opponents = pmEntries(lineup[opponentSide]?.picks);
-  const allyBans = pmBans(lineup[allySide]?.bans);
-  const opponentBans = pmBans(lineup[opponentSide]?.bans);
+  const allyBanEntries = pmBanEntries(lineup[allySide]?.bans);
+  const opponentBanEntries = pmBanEntries(lineup[opponentSide]?.bans);
+  const allyBans = allyBanEntries.map((ban) => ban.key);
+  const opponentBans = opponentBanEntries.map((ban) => ban.key);
   if (!allies.length && !opponents.length) {
     pm.actionError = 'This lineup has no champions that DraftGap can load.';
     renderMarketLineup();
@@ -2537,6 +2549,9 @@ async function loadMarketIntoBoard() {
       }),
     });
     applyPredictionToBoard(result);
+    state.bans = { allies: [null, null, null, null, null], opponents: [null, null, null, null, null] };
+    allyBanEntries.forEach((ban, index) => { if (index < 5) state.bans.allies[index] = ban; });
+    opponentBanEntries.forEach((ban, index) => { if (index < 5) state.bans.opponents[index] = ban; });
     state.tab = 'analysis';
     pm.loadingBoard = false;
     const count = allies.length + opponents.length;

@@ -2,7 +2,9 @@
 
 [English](README.md) · **简体中文**
 
-这是对 [draftgap.com](https://draftgap.com/) 前端阵容胜率模型的独立复现。Python 服务只使用标准库，浏览器 E2E 通过 [agent-browser](https://github.com/vercel-labs/agent-browser) 提供：
+这是对 [draftgap.com](https://draftgap.com/) 前端阵容胜率模型的独立复现。Python 服务只使用标准库，既可以本地运行，也提供在线服务试用。浏览器 E2E 通过 [agent-browser](https://github.com/vercel-labs/agent-browser) 提供：
+
+**在线试用**：[draftgap.hyiki.sbs](https://draftgap.hyiki.sbs/)
 
 - **Python 库**：`model.analyze(payload)` 直接返回结构化结果。
 - **命令行**：读取 JSON 阵容，输出 JSON 或人类可读报告。
@@ -822,7 +824,7 @@ python3 draftgap_model.py --serve --refresh-interval 0       # 等价于关闭�
 1. **Matches**：按开始时间倒序每页列出 5 场比赛，显示赛事、比分和开始时间。分页栏固定在面板底部，点击 **Previous** / **Next** 时才加载对应页；已访问的页会缓存到下次 Refresh。
 2. **Games**：选中比赛后列出实际开打的 `Game 1/2/3…`，附带胜负与击杀数；不会把“Game 5 时长”之类的道具盘口误当成比赛。
 3. **Lineup**：选中某场后显示双方英雄（按位置）、禁用、选手、数据来源和覆盖率。
-4. **Load into DraftGap**：选择哪一方作为己方后，一键写入棋盘、POST `/predict`，并切换到 Draft Analysis。
+4. **Load into DraftGap**：选择哪一方作为己方后，一键把双方阵容和已解析的禁用写入棋盘、POST `/predict`，并切换到 Draft Analysis。
 
 对应接口（只读，无需鉴权）：
 
@@ -1015,7 +1017,7 @@ draftgap-rea/
 │   └── draft-partial.json   # 3+2 人，用于候选英雄演示
 └── tests/
     ├── test_model.py        # 20 个模型行为测试
-    ├── test_market.py       # 7 个 market/Leaguepedia 解析与来源测试
+    ├── test_market.py       # 9 个 market/Leaguepedia 解析与来源测试
     ├── test_server.py       # 11 个 HTTP 契约测试（含页面/资产/bootstrap/CORS/LCU/market 参数）
     └── e2e/
         ├── run.sh           # agent-browser market 到分析页冒烟测试

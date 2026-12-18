@@ -365,6 +365,11 @@ page_assert "analysis matches the winning Game 3 lineup" <<'JS'
   if (ally <= opponent || ally <= 50 || Math.abs(ally + opponent - 100) > 0.02) {
     throw new Error(`winning lineup is not ahead: ${ally} / ${opponent}`);
   }
+  const allyBans = document.querySelectorAll('[aria-label="ALLY bans"] .ban-slot--filled').length;
+  const opponentBans = document.querySelectorAll('[aria-label="OPPONENT bans"] .ban-slot--filled').length;
+  if (allyBans !== 5 || opponentBans !== 5) {
+    throw new Error(`market bans were not loaded: ${allyBans} / ${opponentBans}`);
+  }
   return 'analysis-ok';
 })()
 JS
